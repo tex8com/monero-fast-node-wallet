@@ -806,6 +806,12 @@ function Downloads({ text, releases }) {
             {alternatives.map((release) => <a key={release.package} href={available.get(`${platform.id}:${release.package}`)?.download_path ?? release.downloadUrl}>{text.packages[release.package]} ↓</a>)}
             <a href={published.releaseUrl} target="_blank" rel="noreferrer">GitHub · {text.releaseNotes} ↗</a>
           </> : <span>{platform.packages.map((kind) => kind === "appstore" ? "App Store" : kind === "appimage" ? "AppImage" : kind.toUpperCase()).join(" · ")}</span>}</div>
+          {published && <dl className="download-checksums">
+            {[published, ...alternatives].map((release) => <div key={release.package}>
+              <dt><bdi>{release.package === "appimage" ? "AppImage" : release.package.toUpperCase()} · SHA-256</bdi></dt>
+              <dd><code dir="ltr">{release.sha256}</code></dd>
+            </div>)}
+          </dl>}
           {published && platform.requirements && <small className="download-install-note">{text[platform.requirements]}{platform.signing && <><br />{text[platform.signing]}</>}</small>}
         </article>;
       })}</div>

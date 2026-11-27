@@ -509,6 +509,11 @@ h3 { letter-spacing: -.025em; }
 .package-links a { color: var(--orange-2); text-decoration: underline; text-underline-offset: 3px; }
 .package-links span { color: var(--quiet); }
 .package-links .release-version { color: var(--text); font-weight: 850; }
+.download-checksums { width: 100%; margin: 12px 0 0; display: grid; gap: 8px; text-align: start; }
+.download-checksums > div { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.download-checksums dt { color: var(--muted); font-size: 11px; font-weight: 750; }
+.download-checksums dd { margin: 4px 0 0; }
+.download-checksums code { display: block; color: var(--text); font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; text-align: left; user-select: all; }
 .download-install-note { margin-top: auto; padding-top: 10px; color: var(--quiet); font-size: 9px; line-height: 1.6; }
 .release-note { margin: 25px 0 0; color: var(--quiet); font-size: 11px; text-align: center; }
 

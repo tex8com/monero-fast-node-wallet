@@ -60,7 +60,13 @@ function assertPublishedDownloadCards(markup, gateway = false) {
     const visibleText = card.replace(/<[^>]*>/g, "");
     assert.match(visibleText, /1\.0\.116/);
     assert.match(visibleText, new RegExp(`Alpha\\s*${release.alpha}`));
+    for (const [kind, checksum] of [[release.package.toUpperCase(), release.sha256],
+      ...(release.alternatives ?? []).map((item) => ["AppImage", item.sha256])]) {
+      assert.ok(card.includes(`<dt><bdi>${kind} · SHA-256</bdi></dt><dd><code dir="ltr">${checksum}</code></dd>`),
+        `${platform} ${kind} shows its exact SHA-256`);
+    }
   }
+  assert.equal((markup.match(/<code dir="ltr">[0-9a-f]{64}<\/code>/g) ?? []).length, 6);
   assert.equal((markup.match(/store-badge is-live/g) ?? []).length, 5);
   assert.equal((markup.match(/store-badge is-pending/g) ?? []).length, 0);
   assert.doesNotMatch(markup, /href="\/download\/mfw\/ios\//);
