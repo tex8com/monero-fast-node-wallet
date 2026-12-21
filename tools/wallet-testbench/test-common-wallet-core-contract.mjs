@@ -12,6 +12,16 @@ const lock = read('third_party/monero-patches/upstream.lock');
 const expectedTree = lock.match(/^patched_tree=([0-9a-f]{40})$/m)?.[1];
 assert.ok(expectedTree, 'upstream.lock must pin one patched_tree');
 
+test('Xcode uses the pinned core and matching platform libraries', () => {
+  const project = read('wallets/mobile/ios/MoneroWallet.xcodeproj/project.pbxproj');
+  const trees = [...project.matchAll(/MONERO_PATCHED_SOURCE_TREE = ([0-9a-f]+);/g)];
+  assert.deepEqual(trees.map(match => match[1]), [expectedTree, expectedTree]);
+  assert.doesNotMatch(project, /monero-gui\/monero/);
+  assert.ok(project.includes('monero-common-core-$(MONERO_PATCHED_SOURCE_TREE)'));
+  assert.ok(project.includes('MONERO_IOS_TARGET = "ios-device"'));
+  assert.ok(project.includes('"MONERO_IOS_TARGET[sdk=iphonesimulator*]" = "ios-sim-arm64"'));
+});
+
 const common = read(
   'native/monero-bridge/scripts/prepare-common-monero-core.sh',
 );
