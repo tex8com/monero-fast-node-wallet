@@ -4,9 +4,7 @@
 //! this to test compatibility with monerod.
 //!
 use std::{
-    env::current_dir,
     ffi::OsStr,
-    fs::read_dir,
     io::Read,
     net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener},
     path::PathBuf,
@@ -32,7 +30,11 @@ const MONEROD_SHUTDOWN_TEXT: &str = "Stopping cryptonote protocol";
 ///
 /// This function will set `regtest` and the P2P/ RPC ports so these can't be included in the flags.
 pub async fn monerod<T: AsRef<OsStr>>(flags: impl IntoIterator<Item = T>) -> SpawnedMoneroD {
-    let path_to_monerod = find_root().join("monerod");
+    // Cargo may place its target directory outside this workspace.
+    let path_to_monerod = std::env::var_os("CUPRATE_TEST_MONEROD").map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../monerod"),
+        PathBuf::from,
+    );
 
     let rpc_port = get_available_port(&[]);
     let p2p_port = get_available_port(&[rpc_port]);
@@ -45,6 +47,7 @@ pub async fn monerod<T: AsRef<OsStr>>(flags: impl IntoIterator<Item = T>) -> Spa
         .stderr(Stdio::piped())
         .args(flags)
         .arg("--regtest")
+        .arg("--p2p-bind-ip=127.0.0.1")
         .arg("--log-level=2")
         .arg(format!("--p2p-bind-port={p2p_port}"))
         .arg(format!("--rpc-bind-port={rpc_port}"))
@@ -53,7 +56,7 @@ pub async fn monerod<T: AsRef<OsStr>>(flags: impl IntoIterator<Item = T>) -> Spa
         .arg("--non-interactive")
         .spawn()
         .expect(
-            "Failed to start monerod, you need to have the monerod binary in the root of the repo",
+            "Failed to start monerod. Set CUPRATE_TEST_MONEROD or place monerod in the workspace root",
         );
 
     let mut logs = String::new();
@@ -89,20 +92,6 @@ pub async fn monerod<T: AsRef<OsStr>>(flags: impl IntoIterator<Item = T>) -> Spa
         p2p_port,
         _data_dir: data_dir,
         start_up_logs: logs,
-    }
-}
-
-/// Finds the root of the repo by finding the `target` directory, this will work up from the current
-/// directory until it finds a `target` directory, then returns the directory that the target is contained
-/// in.
-fn find_root() -> PathBuf {
-    let mut current_dir = current_dir().unwrap();
-    loop {
-        if read_dir(current_dir.join("target")).is_ok() {
-            return current_dir;
-        } else if !current_dir.pop() {
-            panic!("Could not find ./target");
-        }
     }
 }
 
