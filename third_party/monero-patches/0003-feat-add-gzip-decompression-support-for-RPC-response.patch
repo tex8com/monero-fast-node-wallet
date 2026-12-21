@@ -1,28 +1,28 @@
-From b519538616eefa370a0b00e80666de9d428ec1a4 Mon Sep 17 00:00:00 2001
+From b3ae0b40e510130d7c22c0b550032ee558d80e47 Mon Sep 17 00:00:00 2001
 From: omesh <roland@nordhain.com>
 Date: Thu, 16 Apr 2026 19:34:21 -0500
-Subject: [PATCH 03/14] feat: add gzip decompression support for RPC responses
+Subject: [PATCH] feat: add gzip decompression support for RPC responses
 
 - Send Accept-Encoding: gzip in HTTP requests
 - Decompress gzip responses in invoke_http_bin before deserialization
 - Link zlib for decompression
 - Fully backwards compatible: only decompresses if server sends gzip
 ---
- .github/workflows/depends.yml                 | 113 ------------------
- .github/workflows/gitian.yml                  |  49 --------
+ .github/workflows/depends.yml                 | 118 ------------------
+ .github/workflows/gitian.yml                  |  71 -----------
  contrib/epee/include/net/http_client.h        |   6 +-
  .../include/storages/http_abstract_invoke.h   |  35 +++++-
  contrib/epee/src/CMakeLists.txt               |   1 +
- 5 files changed, 38 insertions(+), 166 deletions(-)
+ 5 files changed, 38 insertions(+), 193 deletions(-)
  delete mode 100644 .github/workflows/depends.yml
  delete mode 100644 .github/workflows/gitian.yml
 
 diff --git a/.github/workflows/depends.yml b/.github/workflows/depends.yml
 deleted file mode 100644
-index c754260b..00000000
+index 92345d8..0000000
 --- a/.github/workflows/depends.yml
 +++ /dev/null
-@@ -1,113 +0,0 @@
+@@ -1,118 +0,0 @@
 -name: ci/gh-actions/depends
 -
 -on:
@@ -93,33 +93,26 @@ index c754260b..00000000
 -      run: apt update; apt -y install build-essential libtool cmake autotools-dev automake pkg-config python3 gperf bsdmainutils curl git ca-certificates unzip ccache ${{ matrix.toolchain.packages }}
 -    - name: configure git
 -      run: git config --global --add safe.directory '*'
--    - uses: actions/checkout@v4
+-    - uses: actions/checkout@v5
 -      with:
 -        fetch-depth: 0
 -        submodules: recursive
 -# Most volatile cache
--    - name: ccache
--      uses: actions/cache@v4
+-    - name: restore ccache
+-      uses: actions/cache/restore@v5
+-      id: ccache-restore
 -      with:
 -        path: ~/.ccache
 -        key: ccache-${{ matrix.toolchain.host }}-${{ github.sha }}
 -        restore-keys: ccache-${{ matrix.toolchain.host }}-
 -# Less volatile cache
--    - name: depends cache
--      uses: actions/cache@v4
+-    - name: restore depends cache
+-      uses: actions/cache/restore@v5
+-      id: depends-restore
 -      with:
 -        path: contrib/depends/built
 -        key: depends-${{ matrix.toolchain.host }}-${{ hashFiles('contrib/depends/packages/*') }}
--        restore-keys: |
--          depends-${{ matrix.toolchain.host }}-${{ hashFiles('contrib/depends/packages/*') }}
--          depends-${{ matrix.toolchain.host }}-
--# Static cache
--    - name: OSX SDK cache
--      uses: actions/cache@v4
--      with:
--        path: contrib/depends/sdk-sources
--        key: sdk-${{ matrix.toolchain.host }}-${{ matrix.toolchain.osx_sdk }}
--        restore-keys: sdk-${{ matrix.toolchain.host }}-${{ matrix.toolchain.osx_sdk }}
+-        restore-keys: depends-${{ matrix.toolchain.host }}-
 -    - name: prepare w64-mingw32
 -      if: ${{ matrix.toolchain.host == 'x86_64-w64-mingw32' || matrix.toolchain.host == 'i686-w64-mingw32' }}
 -      run: |
@@ -129,7 +122,19 @@ index c754260b..00000000
 -      run: |
 -        ${{env.CCACHE_SETTINGS}}
 -        make depends target=${{ matrix.toolchain.host }} -j4
--    - uses: actions/upload-artifact@v4
+-    - name: save ccache
+-      uses: actions/cache/save@v5
+-      if: github.event_name != 'pull_request' && steps.ccache-restore.outputs.cache-hit != 'true'
+-      with:
+-        path: ~/.ccache
+-        key: ${{ steps.ccache-restore.outputs.cache-primary-key }}
+-    - name: save depends cache
+-      uses: actions/cache/save@v5
+-      if: github.event_name != 'pull_request' && steps.depends-restore.outputs.cache-hit != 'true'
+-      with:
+-        path: contrib/depends/built
+-        key: ${{ steps.depends-restore.outputs.cache-primary-key }}
+-    - uses: actions/upload-artifact@v7
 -      if: ${{ matrix.toolchain.host == 'x86_64-w64-mingw32' || matrix.toolchain.host == 'x86_64-apple-darwin11' || matrix.toolchain.host == 'x86_64-unknown-linux-gnu' }}
 -      with:
 -        name: ${{ matrix.toolchain.name }}
@@ -138,16 +143,25 @@ index c754260b..00000000
 -          build/${{ matrix.toolchain.host }}/release/bin/monerod*
 diff --git a/.github/workflows/gitian.yml b/.github/workflows/gitian.yml
 deleted file mode 100644
-index 46b23188..00000000
+index d3999ef..0000000
 --- a/.github/workflows/gitian.yml
 +++ /dev/null
-@@ -1,49 +0,0 @@
+@@ -1,71 +0,0 @@
 -name: ci/gh-actions/gitian
 -
 -on:
 -  push:
--    tags:
--      - '*'
+-    paths:
+-      - 'contrib/depends/**'
+-      - 'contrib/gitian/**'
+-      - '!contrib/**.md'
+-      - '.github/workflows/gitian.yml'
+-  pull_request:
+-    paths:
+-      - 'contrib/depends/**'
+-      - 'contrib/gitian/**'
+-      - '!contrib/**.md'
+-      - '.github/workflows/gitian.yml'
 -
 -jobs:
 -  build-gitian:
@@ -168,34 +182,47 @@ index 46b23188..00000000
 -            option: "m"
 -    name: ${{ matrix.operating-system.name }}
 -    steps:
+-    - uses: actions/checkout@v5
+-      with:
+-        submodules: recursive
 -    - name: prepare
 -      run: |
 -        sudo apt update
--        curl -O https://raw.githubusercontent.com/monero-project/monero/${{ github.ref_name }}/contrib/gitian/gitian-build.py
+-        cp contrib/gitian/gitian-build.py .
 -        chmod +x gitian-build.py
+-    - name: set env
+-      run: |
+-        if [ "${{ github.event_name }}" = "pull_request" ]; then
+-          echo "GITIAN_VERSION=${{ github.event.pull_request.number }}" >> $GITHUB_ENV
+-          echo "GITIAN_OUTDIR=pull-${{ github.event.pull_request.number }}" >> $GITHUB_ENV
+-          echo "GITIAN_EXTRA_FLAGS=--pull" >> $GITHUB_ENV
+-        else
+-          echo "GITIAN_VERSION=${{ github.ref_name }}" >> $GITHUB_ENV
+-          echo "GITIAN_OUTDIR=${{ github.ref_name }}" >> $GITHUB_ENV
+-        fi
 -    - name: setup
 -      run: |
--        ./gitian-build.py --setup --docker github-actions ${{ github.ref_name }}
+-        ./gitian-build.py --setup --docker --url https://github.com/${{ github.repository }} ${{ env.GITIAN_EXTRA_FLAGS }} github-actions ${{ env.GITIAN_VERSION }}
 -    - name: build
 -      run: |
--        ./gitian-build.py --docker --detach-sign --no-commit --build -j 3 -o ${{ matrix.operating-system.option }} github-actions ${{ github.ref_name }}
+-        ./gitian-build.py --docker --url https://github.com/${{ github.repository }} --detach-sign --no-commit --build -j 3 -o ${{ matrix.operating-system.option }} ${{ env.GITIAN_EXTRA_FLAGS }} github-actions ${{ env.GITIAN_VERSION }}
 -    - name: post build
 -      run: |
--        cd out/${{ github.ref_name }}
+-        cd out/${{ env.GITIAN_OUTDIR }}
 -        shasum -a256 *
 -        echo \`\`\` >> $GITHUB_STEP_SUMMARY
 -        shasum -a256 * >> $GITHUB_STEP_SUMMARY
 -        echo \`\`\` >> $GITHUB_STEP_SUMMARY
--    - uses: actions/upload-artifact@v4
+-    - uses: actions/upload-artifact@v7
 -      with:
 -        name: ${{ matrix.operating-system.name }}
 -        path: |
--          out/${{ github.ref_name }}/*
+-          out/${{ env.GITIAN_OUTDIR }}/*
 diff --git a/contrib/epee/include/net/http_client.h b/contrib/epee/include/net/http_client.h
-index 9ce30b62..26fa5501 100644
+index a731816..7d2e5fb 100644
 --- a/contrib/epee/include/net/http_client.h
 +++ b/contrib/epee/include/net/http_client.h
-@@ -250,6 +250,7 @@ namespace net_utils
+@@ -255,6 +255,7 @@ namespace net_utils
  				req_buff.append(method.data(), method.size()).append(" ").append(uri.data(), uri.size()).append(" HTTP/1.1\r\n");
  				add_field(req_buff, "Host", m_host_buff);
  				add_field(req_buff, "Content-Length", std::to_string(body.size()));
@@ -203,7 +230,7 @@ index 9ce30b62..26fa5501 100644
  
  				//handle "additional_params"
  				for(const auto& field : additional_params)
-@@ -752,9 +753,8 @@ namespace net_utils
+@@ -743,9 +744,8 @@ namespace net_utils
  				boost::smatch result;						//   12      3
  				if(boost::regex_search( m_response_info.m_header_info.m_content_encoding, result, rexp_match_gzip, boost::match_default) && result[0].matched)
  				{
@@ -216,7 +243,7 @@ index 9ce30b62..26fa5501 100644
  				else 
  				{
 diff --git a/contrib/epee/include/storages/http_abstract_invoke.h b/contrib/epee/include/storages/http_abstract_invoke.h
-index c615b20e..2aa34d23 100644
+index c615b20..2aa34d2 100644
 --- a/contrib/epee/include/storages/http_abstract_invoke.h
 +++ b/contrib/epee/include/storages/http_abstract_invoke.h
 @@ -29,6 +29,7 @@
@@ -274,7 +301,7 @@ index c615b20e..2aa34d23 100644
  
      template<class t_request, class t_response, class t_transport>
 diff --git a/contrib/epee/src/CMakeLists.txt b/contrib/epee/src/CMakeLists.txt
-index 808b9f09..aa22923e 100644
+index 4fc204d..5c78dd9 100644
 --- a/contrib/epee/src/CMakeLists.txt
 +++ b/contrib/epee/src/CMakeLists.txt
 @@ -71,6 +71,7 @@ target_link_libraries(epee
@@ -285,6 +312,3 @@ index 808b9f09..aa22923e 100644
    PRIVATE
      ${EXTRA_LIBRARIES})
  
--- 
-2.50.1 (Apple Git-155)
-

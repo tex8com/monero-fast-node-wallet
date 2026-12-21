@@ -201,19 +201,19 @@ test('the Monero patch series carries the CPU batch through Rust and wallet2', (
   assert.match(moneroNamePatch, /createTransactionWithExtraNonce/);
   assert.match(moneroNamePatch, /canonical varint/);
   const previousPatchCount = Number(moneroLock.match(/^previous_patch_count=(\d+)$/m)?.[1]);
-  assert.equal(previousPatchCount, 105);
+  assert.equal(previousPatchCount, 106);
   assert.match(
     moneroLock,
-    /^previous_patched_tree=501b20bc7997954ad08cc24fad57eebfa4a559f2$/m,
+    /^previous_patched_tree=4b1074f490698e031312af3dfa9ee1a2f31e4cb7$/m,
   );
   assert.match(
     moneroLock,
-    /^patched_tree=bb95b273f017713e4487054b7dcb64ab0183d5ef$/m,
+    /^patched_tree=758cc932ffb73b24cc096e74e73d302896b4d933$/m,
   );
   assert.equal(patches[previousPatchCount - 1],
-    '0105-wallet-retry-freed-spool-quota-without-ram-drain.patch');
+    '0106-wallet-repair-stalled-grpc-stripes.patch');
   assert.deepEqual(patches.slice(previousPatchCount), [
-    '0106-wallet-repair-stalled-grpc-stripes.patch',
+    '0107-wallet-integrate-monero-0.18.5.5.patch',
   ]);
   for (const patch of patches) {
     assert.equal(existsSync(resolve(moneroPatchPackage, patch)), true, `missing ${patch}`);

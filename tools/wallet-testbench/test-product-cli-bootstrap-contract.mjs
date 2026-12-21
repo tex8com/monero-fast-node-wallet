@@ -48,8 +48,8 @@ assert(
   'product CLI, Product-Core, and AppVault patches are out of order',
 );
 assert.match(expectedTree ?? '', /^[0-9a-f]{40}$/, 'patched tree pin is invalid');
-assert.equal(expectedBase, 'dbcc7d212c094bd1a45f7291dbb99a4b4627a96d');
-assert.equal(expectedBaseTree, 'c592d864569be294d2bdca25b674cd17f78614e5');
+assert.equal(expectedBase, '618450bc6b3c9fc87f82156c9b6153f6af00b814');
+assert.equal(expectedBaseTree, 'a496089372fe754ccc7cc0351d9f2670984b0f4f');
 
 const appVaultPatch = readFileSync(join(patchDirectory, appVaultPatchName), 'utf8');
 const patch = readFileSync(join(patchDirectory, productCorePatchName), 'utf8');

@@ -1,4 +1,4 @@
-From c1651837c5ebddd332eb5b7206da8916ee6b5464 Mon Sep 17 00:00:00 2001
+From df01cc3ddbd274f6e789cec61ecd44bcf2f6ff5d Mon Sep 17 00:00:00 2001
 From: TEX8 Monero Patch Integrator <monero-patches@tex8.local>
 Date: Wed, 28 Oct 2026 17:14:45 -0500
 Subject: [PATCH] wallet: preserve confirmed spend state across stale pool
@@ -7,16 +7,16 @@ Subject: [PATCH] wallet: preserve confirmed spend state across stale pool
 ---
  src/wallet/api/wallet.cpp          |   4 +
  src/wallet/confirmed_spent_state.h | 125 +++++++++++++++++++++++++++++
- src/wallet/wallet2.cpp             |  47 +++++++++--
- src/wallet/wallet2.h               |   5 +-
- 4 files changed, 174 insertions(+), 7 deletions(-)
+ src/wallet/wallet2.cpp             |  57 +++++++++++--
+ src/wallet/wallet2.h               |   6 +-
+ 4 files changed, 183 insertions(+), 9 deletions(-)
  create mode 100644 src/wallet/confirmed_spent_state.h
 
 diff --git a/src/wallet/api/wallet.cpp b/src/wallet/api/wallet.cpp
-index e66ba9313..0e02af913 100644
+index 5462cc5..facde49 100644
 --- a/src/wallet/api/wallet.cpp
 +++ b/src/wallet/api/wallet.cpp
-@@ -3067,6 +3067,10 @@ void WalletImpl::doRefresh()
+@@ -3091,6 +3091,10 @@ void WalletImpl::doRefresh()
  
  void WalletImpl::startRefresh()
  {
@@ -29,7 +29,7 @@ index e66ba9313..0e02af913 100644
          m_refreshEnabled = true;
 diff --git a/src/wallet/confirmed_spent_state.h b/src/wallet/confirmed_spent_state.h
 new file mode 100644
-index 000000000..db45648a7
+index 0000000..db45648
 --- /dev/null
 +++ b/src/wallet/confirmed_spent_state.h
 @@ -0,0 +1,125 @@
@@ -159,7 +159,7 @@ index 000000000..db45648a7
 +
 +}} // namespace tools::confirmed_spent_state
 diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
-index de1b135e2..381a2d97c 100644
+index e8f0edb..06dbdf6 100644
 --- a/src/wallet/wallet2.cpp
 +++ b/src/wallet/wallet2.cpp
 @@ -56,6 +56,7 @@ using namespace epee;
@@ -170,7 +170,7 @@ index de1b135e2..381a2d97c 100644
  #include "wallet_args.h"
  #include "cryptonote_basic/cryptonote_format_utils.h"
  #include "net/parse.h"
-@@ -2129,6 +2130,7 @@ void wallet2::set_spent(size_t idx, uint64_t height)
+@@ -2141,6 +2142,7 @@ void wallet2::set_spent(size_t idx, uint64_t height)
  {
    CHECK_AND_ASSERT_THROW_MES(idx < m_transfers.size(), "Invalid index");
    transfer_details &td = m_transfers[idx];
@@ -178,7 +178,7 @@ index de1b135e2..381a2d97c 100644
    LOG_PRINT_L2("Setting SPENT at " << height << ": ki " << td.m_key_image << ", amount " << print_money(td.m_amount));
    td.m_spent = true;
    td.m_spent_height = height;
-@@ -2432,9 +2434,16 @@ bool wallet2::spends_one_of_ours(const cryptonote::transaction &tx) const
+@@ -2447,9 +2449,16 @@ bool wallet2::spends_one_of_ours(const cryptonote::transaction &tx) const
    return false;
  }
  //----------------------------------------------------------------------------------------------------
@@ -196,19 +196,29 @@ index de1b135e2..381a2d97c 100644
    // In this function, tx (probably) only contains the base information
    // (that is, the prunable stuff may or may not be included)
    if (!miner_tx && !pool)
-@@ -4884,8 +4893,10 @@ void wallet2::remove_obsolete_pool_txs(const std::vector<crypto::hash> &tx_hashe
+@@ -4902,9 +4911,19 @@ void wallet2::remove_obsolete_pool_txs(const std::unordered_set<crypto::hash> &t
  // Code that is common to 'update_pool_state_by_pool_query' and 'update_pool_state_from_pool_data':
  // Check wether a tx in the pool is worthy of processing because we did not see it
  // yet or because it is "interesting" out of special circumstances
--bool wallet2::accept_pool_tx_for_processing(const crypto::hash &txid)
+-bool wallet2::accept_pool_tx_for_processing(const crypto::hash &txid, const std::unordered_set<crypto::hash> &payments_tx_hashes)
 +bool wallet2::accept_pool_tx_for_processing(const crypto::hash &txid, const std::unordered_set<crypto::hash> &confirmed_payment_txids)
  {
+-  const bool txid_found_in_up = payments_tx_hashes.count(txid) > 0;
 +  if (confirmed_spent_state::is_confirmed(txid, m_confirmed_txs, confirmed_payment_txids, m_blockchain.size()))
 +    return false;
-   bool txid_found_in_up = false;
-   for (const auto &up: m_unconfirmed_payments)
++  bool txid_found_in_up = false;
++  for (const auto &up: m_unconfirmed_payments)
++  {
++    if (up.second.m_pd.m_tx_hash == txid)
++    {
++      txid_found_in_up = true;
++      break;
++    }
++  }
+   if (m_scanned_pool_txs[0].find(txid) != m_scanned_pool_txs[0].end() || m_scanned_pool_txs[1].find(txid) != m_scanned_pool_txs[1].end())
    {
-@@ -4948,6 +4959,8 @@ bool wallet2::accept_pool_tx_for_processing(const crypto::hash &txid)
+     // if it's for us, we want to keep track of whether we saw a double spend, so don't bail out
+@@ -4953,6 +4972,8 @@ bool wallet2::accept_pool_tx_for_processing(const crypto::hash &txid, const std:
  // Process an unconfirmed transfer after we know whether it's in the pool or not
  void wallet2::process_unconfirmed_transfer(bool incremental, const crypto::hash &txid, wallet2::unconfirmed_transfer_details &tx_details, bool seen_in_pool, std::chrono::system_clock::time_point now, bool refreshed)
  {
@@ -217,7 +227,7 @@ index de1b135e2..381a2d97c 100644
    const auto set_tx_key_images_spent = [&](const bool spent)
    {
      for (size_t vini = 0; vini < tx_details.m_tx.vin.size(); ++vini)
-@@ -4966,6 +4979,8 @@ void wallet2::process_unconfirmed_transfer(bool incremental, const crypto::hash
+@@ -4971,6 +4992,8 @@ void wallet2::process_unconfirmed_transfer(bool incremental, const crypto::hash
        const transfer_details &td = m_transfers.at(i);
        if (td.m_key_image != key_image)
          continue;
@@ -226,7 +236,7 @@ index de1b135e2..381a2d97c 100644
        if (td.m_spent == spent)
          continue;
  
-@@ -5098,6 +5113,9 @@ void wallet2::update_pool_state_by_pool_query(std::vector<std::tuple<cryptonote:
+@@ -5103,6 +5126,9 @@ void wallet2::update_pool_state_by_pool_query(std::vector<std::tuple<cryptonote:
    }
    MTRACE("update_pool_state_by_pool_query got pool");
  
@@ -236,16 +246,16 @@ index de1b135e2..381a2d97c 100644
    // remove any pending tx that's not in the pool
    const auto now = std::chrono::system_clock::now();
    std::unordered_map<crypto::hash, wallet2::unconfirmed_transfer_details>::iterator it = m_unconfirmed_txs.begin();
-@@ -5133,7 +5151,7 @@ void wallet2::update_pool_state_by_pool_query(std::vector<std::tuple<cryptonote:
-   std::vector<crypto::hash> txids;
+@@ -5139,7 +5165,7 @@ void wallet2::update_pool_state_by_pool_query(std::vector<std::tuple<cryptonote:
+   txids.reserve(res.tx_hashes.size());
    for (const auto &txid: res.tx_hashes)
    {
--    if (accept_pool_tx_for_processing(txid))
+-    if (accept_pool_tx_for_processing(txid, payments_tx_hashes))
 +    if (accept_pool_tx_for_processing(txid, confirmed_payment_txids))
        txids.push_back(txid);
    }
  
-@@ -5156,6 +5174,9 @@ void wallet2::update_pool_state_by_pool_query(std::vector<std::tuple<cryptonote:
+@@ -5162,6 +5188,9 @@ void wallet2::update_pool_state_by_pool_query(std::vector<std::tuple<cryptonote:
  void wallet2::update_pool_state_from_pool_data(bool incremental, const std::vector<crypto::hash> &removed_pool_txids, const std::vector<std::tuple<cryptonote::transaction, crypto::hash, bool>> &added_pool_txs, std::vector<std::tuple<cryptonote::transaction, crypto::hash, bool>> &process_txs, bool refreshed)
  {
    MTRACE("update_pool_state_from_pool_data start");
@@ -255,16 +265,16 @@ index de1b135e2..381a2d97c 100644
    auto keys_reencryptor = epee::misc_utils::create_scope_leave_handler([&, this]() {
      m_encrypt_keys_after_refresh.reset();
    });
-@@ -5212,7 +5233,7 @@ void wallet2::update_pool_state_from_pool_data(bool incremental, const std::vect
-   process_txs.clear();
+@@ -5211,7 +5240,7 @@ void wallet2::update_pool_state_from_pool_data(bool incremental, const std::vect
+     payments_tx_hashes.insert(p.second.m_pd.m_tx_hash);
    for (const auto &pool_tx: added_pool_txs)
    {
--    if (accept_pool_tx_for_processing(std::get<1>(pool_tx)))
+-    if (accept_pool_tx_for_processing(std::get<1>(pool_tx), payments_tx_hashes))
 +    if (accept_pool_tx_for_processing(std::get<1>(pool_tx), confirmed_payment_txids))
      {
        process_txs.push_back(pool_tx);
      }
-@@ -5224,13 +5245,14 @@ void wallet2::update_pool_state_from_pool_data(bool incremental, const std::vect
+@@ -5223,13 +5252,14 @@ void wallet2::update_pool_state_from_pool_data(bool incremental, const std::vect
  void wallet2::process_pool_state(const std::vector<std::tuple<cryptonote::transaction, crypto::hash, bool>> &txs)
  {
    MTRACE("process_pool_state start");
@@ -280,7 +290,7 @@ index de1b135e2..381a2d97c 100644
      m_scanned_pool_txs[0].insert(tx_hash);
      if (m_scanned_pool_txs[0].size() > 5000)
      {
-@@ -8155,6 +8177,21 @@ void wallet2::load(const std::string& wallet_, const epee::wipeable_string& pass
+@@ -8163,6 +8193,21 @@ void wallet2::load(const std::string& wallet_, const epee::wipeable_string& pass
    {
      MERROR("Failed to process background cache on open: " << e.what());
    }
@@ -301,21 +311,22 @@ index de1b135e2..381a2d97c 100644
 +      << ", redundantPayments=" << redundant_payments);
  }
  //----------------------------------------------------------------------------------------------------
- void wallet2::load_wallet_cache(const bool use_fs, const std::string& cache_buf)
+ void wallet2::trim_transfer_maps(size_t num_transfers)
 diff --git a/src/wallet/wallet2.h b/src/wallet/wallet2.h
-index cc888bcc9..27bbe52dc 100644
+index 9084b96..437febc 100644
 --- a/src/wallet/wallet2.h
 +++ b/src/wallet/wallet2.h
-@@ -1936,7 +1936,7 @@ private:
+@@ -1948,8 +1948,7 @@ private:
      bool load_keys_buf(const std::string& keys_buf, const epee::wipeable_string& password);
      bool load_keys_buf(const std::string& keys_buf, const epee::wipeable_string& password, boost::optional<crypto::chacha_key>& keys_to_encrypt);
      void load_wallet_cache(const bool use_fs, const std::string& cache_buf = "");
+-    void trim_transfer_maps(size_t num_transfers);
 -    void process_new_transaction(const crypto::hash &txid, const cryptonote::transaction& tx, const std::vector<uint64_t> &o_indices, uint64_t height, uint8_t block_version, uint64_t ts, bool miner_tx, bool pool, bool double_spend_seen, const tx_cache_data &tx_cache_data, std::map<std::pair<uint64_t, uint64_t>, size_t> *output_tracker_cache = NULL, bool ignore_callbacks = false);
 +    void process_new_transaction(const crypto::hash &txid, const cryptonote::transaction& tx, const std::vector<uint64_t> &o_indices, uint64_t height, uint8_t block_version, uint64_t ts, bool miner_tx, bool pool, bool double_spend_seen, const tx_cache_data &tx_cache_data, std::map<std::pair<uint64_t, uint64_t>, size_t> *output_tracker_cache = NULL, bool ignore_callbacks = false, const std::unordered_set<crypto::hash> *confirmed_pool_payment_txids = nullptr);
      bool should_skip_block(const cryptonote::block &b, uint64_t height) const;
      void process_new_blockchain_entry(const cryptonote::block& b, const cryptonote::block_complete_entry& bche, const parsed_block &parsed_block, const crypto::hash& bl_id, uint64_t height, const std::vector<tx_cache_data> &tx_cache_data, size_t tx_cache_data_offset, std::map<std::pair<uint64_t, uint64_t>, size_t> *output_tracker_cache = NULL);
      detached_blockchain_data detach_blockchain(uint64_t height, std::map<std::pair<uint64_t, uint64_t>, size_t> *output_tracker_cache = NULL);
-@@ -1971,7 +1971,8 @@ private:
+@@ -1984,7 +1983,8 @@ private:
      void fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, bool force = false);
      void pull_and_parse_next_blocks(bool first, bool try_incremental, uint64_t start_height, uint64_t &blocks_start_height, uint64_t prev_blocks_start_height, std::list<crypto::hash> &short_chain_history, const std::vector<cryptonote::block_complete_entry> &prev_blocks, const std::vector<parsed_block> &prev_parsed_blocks, std::vector<cryptonote::block_complete_entry> &blocks, std::vector<parsed_block> &parsed_blocks, bool &last, bool &error, std::exception_ptr &exception);
      void process_parsed_blocks(uint64_t start_height, const std::vector<cryptonote::block_complete_entry> &blocks, const std::vector<parsed_block> &parsed_blocks, uint64_t& blocks_added, std::map<std::pair<uint64_t, uint64_t>, size_t> *output_tracker_cache = NULL, size_t block_offset = 0);
@@ -325,6 +336,3 @@ index cc888bcc9..27bbe52dc 100644
      void process_unconfirmed_transfer(bool incremental, const crypto::hash &txid, wallet2::unconfirmed_transfer_details &tx_details, bool seen_in_pool, std::chrono::system_clock::time_point now, bool refreshed);
      void process_pool_info_extent(const cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::response &res, std::vector<std::tuple<cryptonote::transaction, crypto::hash, bool>> &process_txs, bool refreshed);
      void update_pool_state_by_pool_query(std::vector<std::tuple<cryptonote::transaction, crypto::hash, bool>> &process_txs, bool refreshed = false);
--- 
-2.54.0 (Apple Git-157)
-

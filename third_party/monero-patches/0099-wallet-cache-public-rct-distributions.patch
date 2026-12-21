@@ -1,4 +1,4 @@
-From fa5b1c3e0e721b59fed6db44bee0bb161e666265 Mon Sep 17 00:00:00 2001
+From 496dc9eba6d0973c7b7cec9b878786441dee49f5 Mon Sep 17 00:00:00 2001
 From: TEX8 Monero Patch Integrator <monero-patches@tex8.local>
 Date: Wed, 28 Oct 2026 13:21:03 -0500
 Subject: [PATCH] wallet: prefetch and cache public RCT distributions
@@ -24,10 +24,10 @@ Share exact-profile singleflight work outside wallet locks. Persist bounded chec
  create mode 100644 src/wallet/rct_distribution_wire.h
 
 diff --git a/contrib/epee/include/net/http_client.h b/contrib/epee/include/net/http_client.h
-index 26fa55012..f51a3e59e 100644
+index 7d2e5fb..4fefedd 100644
 --- a/contrib/epee/include/net/http_client.h
 +++ b/contrib/epee/include/net/http_client.h
-@@ -215,7 +215,10 @@ namespace net_utils
+@@ -220,7 +220,10 @@ namespace net_utils
  				return true;
  			}
  			//---------------------------------------------------------------------------
@@ -39,7 +39,7 @@ index 26fa55012..f51a3e59e 100644
        {
          return true;
        }
-@@ -342,11 +345,13 @@ namespace net_utils
+@@ -347,11 +350,13 @@ namespace net_utils
  				{
  					if(need_more_data)
  					{
@@ -55,10 +55,10 @@ index 26fa55012..f51a3e59e 100644
              {
                //connection is going to be closed
 diff --git a/contrib/epee/include/net/net_ssl.h b/contrib/epee/include/net/net_ssl.h
-index 0ebd89e9c..0f67aebd2 100644
+index 0765f9e..30aea2c 100644
 --- a/contrib/epee/include/net/net_ssl.h
 +++ b/contrib/epee/include/net/net_ssl.h
-@@ -102,6 +102,9 @@ namespace net_utils
+@@ -103,6 +103,9 @@ namespace net_utils
      ssl_options_t& operator=(const ssl_options_t&) = default;
      ssl_options_t& operator=(ssl_options_t&&) = default;
  
@@ -69,11 +69,11 @@ index 0ebd89e9c..0f67aebd2 100644
      explicit operator bool() const noexcept { return support != ssl_support_t::e_ssl_support_disabled; }
  
 diff --git a/src/wallet/CMakeLists.txt b/src/wallet/CMakeLists.txt
-index bad40f5d6..aebe27cf4 100644
+index d669f57..ac015d2 100644
 --- a/src/wallet/CMakeLists.txt
 +++ b/src/wallet/CMakeLists.txt
-@@ -35,6 +35,7 @@ set(wallet_sources
-   wallet_args.cpp
+@@ -36,6 +36,7 @@ set(wallet_sources
+   pending_tx_validation.cpp
    ringdb.cpp
    node_rpc_proxy.cpp
 +  rct_distribution_rpc.cpp
@@ -81,10 +81,10 @@ index bad40f5d6..aebe27cf4 100644
    message_transporter.cpp
    wallet_rpc_payments.cpp
 diff --git a/src/wallet/api/wallet.cpp b/src/wallet/api/wallet.cpp
-index aa439f550..e66ba9313 100644
+index 6aa5f02..5462cc5 100644
 --- a/src/wallet/api/wallet.cpp
 +++ b/src/wallet/api/wallet.cpp
-@@ -1188,6 +1188,19 @@ std::string WalletImpl::path() const
+@@ -1197,6 +1197,19 @@ std::string WalletImpl::path() const
      return m_wallet->path();
  }
  
@@ -105,7 +105,7 @@ index aa439f550..e66ba9313 100644
  {
      m_wallet->stop();
 diff --git a/src/wallet/api/wallet.h b/src/wallet/api/wallet.h
-index 25e038bf2..0a2173683 100644
+index 0b47360..9cba9df 100644
 --- a/src/wallet/api/wallet.h
 +++ b/src/wallet/api/wallet.h
 @@ -107,6 +107,9 @@ public:
@@ -119,10 +119,10 @@ index 25e038bf2..0a2173683 100644
      bool store(const std::string &path) override;
      std::string filename() const override;
 diff --git a/src/wallet/api/wallet2_api.h b/src/wallet/api/wallet2_api.h
-index b7594a234..5708b7747 100644
+index 8ff8474..797fef6 100644
 --- a/src/wallet/api/wallet2_api.h
 +++ b/src/wallet/api/wallet2_api.h
-@@ -594,6 +594,9 @@ struct Wallet
+@@ -607,6 +607,9 @@ struct Wallet
      /*!
       * \brief stop - interrupts wallet refresh() loop once (doesn't stop background refresh thread)
       */
@@ -134,7 +134,7 @@ index b7594a234..5708b7747 100644
      /*!
 diff --git a/src/wallet/rct_distribution_cache.h b/src/wallet/rct_distribution_cache.h
 new file mode 100644
-index 000000000..3ae54dcf1
+index 0000000..3ae54dc
 --- /dev/null
 +++ b/src/wallet/rct_distribution_cache.h
 @@ -0,0 +1,277 @@
@@ -417,7 +417,7 @@ index 000000000..3ae54dcf1
 +} }
 diff --git a/src/wallet/rct_distribution_rpc.cpp b/src/wallet/rct_distribution_rpc.cpp
 new file mode 100644
-index 000000000..9bc0b5219
+index 0000000..9bc0b52
 --- /dev/null
 +++ b/src/wallet/rct_distribution_rpc.cpp
 @@ -0,0 +1,303 @@
@@ -726,7 +726,7 @@ index 000000000..9bc0b5219
 +} }
 diff --git a/src/wallet/rct_distribution_rpc.h b/src/wallet/rct_distribution_rpc.h
 new file mode 100644
-index 000000000..5dd27c8cc
+index 0000000..5dd27c8
 --- /dev/null
 +++ b/src/wallet/rct_distribution_rpc.h
 @@ -0,0 +1,17 @@
@@ -749,7 +749,7 @@ index 000000000..5dd27c8cc
 +} }
 diff --git a/src/wallet/rct_distribution_wire.h b/src/wallet/rct_distribution_wire.h
 new file mode 100644
-index 000000000..040f6ac6c
+index 0000000..040f6ac
 --- /dev/null
 +++ b/src/wallet/rct_distribution_wire.h
 @@ -0,0 +1,109 @@
@@ -863,10 +863,10 @@ index 000000000..040f6ac6c
 +};
 +} }
 diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
-index e7ee39690..de1b135e2 100644
+index 0bc0b27..e8f0edb 100644
 --- a/src/wallet/wallet2.cpp
 +++ b/src/wallet/wallet2.cpp
-@@ -1434,6 +1434,19 @@ bool wallet2::set_daemon(std::string daemon_address, boost::optional<epee::net_u
+@@ -1446,6 +1446,19 @@ bool wallet2::set_daemon(std::string daemon_address, boost::optional<epee::net_u
    const std::string address = get_daemon_address();
    MINFO("setting daemon to " << address);
  
@@ -886,7 +886,7 @@ index e7ee39690..de1b135e2 100644
    // init parallel fetch clients before moving ssl_options
    m_pull_clients.clear();
    if (m_http_client_factory)
-@@ -1458,7 +1471,13 @@ bool wallet2::set_daemon(std::string daemon_address, boost::optional<epee::net_u
+@@ -1470,7 +1483,13 @@ bool wallet2::set_daemon(std::string daemon_address, boost::optional<epee::net_u
  //----------------------------------------------------------------------------------------------------
  bool wallet2::set_proxy(const std::string &address)
  {
@@ -901,7 +901,7 @@ index e7ee39690..de1b135e2 100644
  }
  //----------------------------------------------------------------------------------------------------
  #ifdef MONERO_GRPC_STREAM
-@@ -5876,8 +5895,41 @@ bool wallet2::refresh(bool trusted_daemon, uint64_t & blocks_fetched, bool& rece
+@@ -5883,8 +5902,41 @@ bool wallet2::refresh(bool trusted_daemon, uint64_t & blocks_fetched, bool& rece
    return ok;
  }
  //----------------------------------------------------------------------------------------------------
@@ -944,7 +944,7 @@ index e7ee39690..de1b135e2 100644
  
    cryptonote::COMMAND_RPC_GET_OUTPUT_DISTRIBUTION::request req = AUTO_VAL_INIT(req);
 diff --git a/src/wallet/wallet2.h b/src/wallet/wallet2.h
-index 12e47c7ff..cc888bcc9 100644
+index bedde1a..9084b96 100644
 --- a/src/wallet/wallet2.h
 +++ b/src/wallet/wallet2.h
 @@ -30,6 +30,8 @@
@@ -954,9 +954,9 @@ index 12e47c7ff..cc888bcc9 100644
 +#include "rct_distribution_rpc.h"
 +#include <mutex>
  #include <memory>
+ #include <unordered_set>
  
- #include <boost/program_options/options_description.hpp>
-@@ -1139,6 +1141,10 @@ private:
+@@ -1145,6 +1147,10 @@ private:
      const std::string& get_grpc_stream_endpoint() const { return m_grpc_stream_endpoint; }
  #endif
  
@@ -965,9 +965,9 @@ index 12e47c7ff..cc888bcc9 100644
 +    void cancel_rct_distribution_prefetch();
 +
      void stop() { m_run.store(false, std::memory_order_relaxed); m_message_store.stop(); }
- 
-     i_wallet2_callback* callback() const { return m_callback; }
-@@ -2033,6 +2039,7 @@ private:
+     // teardown-only: a permanent stop that also aborts an in-flight daemon request
+     void shutdown() { m_stopped.store(true, std::memory_order_relaxed); stop(); m_http_client->shutdown(); }
+@@ -2047,6 +2053,7 @@ private:
      hw::device& lookup_device(const std::string & device_descriptor);
  
      bool get_rct_distribution(uint64_t &start_height, std::vector<uint64_t> &distribution);
@@ -975,7 +975,7 @@ index 12e47c7ff..cc888bcc9 100644
  
      uint64_t get_segregation_fork_height() const;
  
-@@ -2062,6 +2069,10 @@ private:
+@@ -2076,6 +2083,10 @@ private:
      cryptonote::account_base m_account;
      boost::optional<epee::net_utils::http::login> m_daemon_login;
      std::string m_daemon_address;
@@ -986,6 +986,3 @@ index 12e47c7ff..cc888bcc9 100644
      std::string m_proxy;
      std::string m_wallet_file;
      std::string m_keys_file;
--- 
-2.54.0 (Apple Git-157)
-

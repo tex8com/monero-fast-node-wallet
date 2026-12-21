@@ -131,10 +131,13 @@ int main() {
   {
     wallet2 wallet;
 #if BEFORE_FIX
-    const bool accepted = wallet.accept_pool_tx_for_processing(11);
+    const bool accepted = wallet.accept_pool_tx_for_processing(11, {});
 #else
     const auto payments = tools::confirmed_spent_state::payment_ids<int>(wallet.m_payments, 101);
-    const bool accepted = wallet.accept_pool_tx_for_processing(11, payments);
+    const bool accepted = wallet.accept_pool_tx_for_processing(11, payments, {});
+    assert(wallet.accept_pool_tx_for_processing(12, payments, {}));
+    assert(!wallet.accept_pool_tx_for_processing(12, payments, {12}));
+    assert(!wallet.accept_pool_tx_for_processing(12, {12}, {}));
 #endif
     if (accepted) {
       wallet.set_spent(0, 0); // Existing process_new_transaction(pool=true) path.
@@ -159,7 +162,7 @@ int main() {
     assert(!wallet.m_transfers[0].m_spent); // A genuinely failed pending TX is released.
   }
   std::cout << (BEFORE_FIX ? "PASS Core99 actual methods reproduce stale-pool/500s false funds\n"
-                          : "PASS Core100 actual methods reject replay and preserve confirmed spends\n");
+                          : "PASS current Core actual methods reject replay and preserve confirmed spends\n");
 }
 '''
 

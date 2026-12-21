@@ -105,3 +105,4 @@
 0104-wallet-expose-canonical-balance-unlock-status.patch
 0105-wallet-retry-freed-spool-quota-without-ram-drain.patch
 0106-wallet-repair-stalled-grpc-stripes.patch
+0107-wallet-integrate-monero-0.18.5.5.patch

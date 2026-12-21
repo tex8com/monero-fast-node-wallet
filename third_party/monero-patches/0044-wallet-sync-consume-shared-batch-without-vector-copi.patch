@@ -1,18 +1,18 @@
-From 122f07852e57352cd8ecdd4f7a819baf005fae56 Mon Sep 17 00:00:00 2001
+From dbaeafbbad20d62edaf793df5bcf963d96da7fce Mon Sep 17 00:00:00 2001
 From: TEX8 Monero Patch Integrator <monero-patches@tex8.local>
 Date: Fri, 7 Aug 2026 00:33:57 -0500
 Subject: [PATCH] wallet sync: consume shared batch without vector copies
 
 ---
  src/wallet/wallet2.cpp | 29 ++++++++++++++++++++++-------
- src/wallet/wallet2.h   |  2 +-
- 2 files changed, 23 insertions(+), 8 deletions(-)
+ src/wallet/wallet2.h   |  4 ++--
+ 2 files changed, 24 insertions(+), 9 deletions(-)
 
 diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
-index 2e2e17e..aa808b1 100644
+index 924f683..4a69372 100644
 --- a/src/wallet/wallet2.cpp
 +++ b/src/wallet/wallet2.cpp
-@@ -3873,13 +3873,31 @@ void wallet2::pull_hashes(uint64_t start_height, uint64_t &blocks_start_height,
+@@ -3890,13 +3890,31 @@ void wallet2::pull_hashes(uint64_t start_height, uint64_t &blocks_start_height,
    hashes = std::move(res.m_block_ids);
  }
  //----------------------------------------------------------------------------------------------------
@@ -46,7 +46,7 @@ index 2e2e17e..aa808b1 100644
    const bool appending_at_tip = current_index == m_blockchain.size();
    if (!appending_at_tip && !m_blockchain.is_in_bounds(current_index))
    {
-@@ -4394,12 +4412,9 @@ uint64_t wallet2::consume_shared_block_batch(const shared_block_batch &batch)
+@@ -4415,12 +4433,9 @@ uint64_t wallet2::consume_shared_block_batch(const shared_block_batch &batch)
    THROW_WALLET_EXCEPTION_IF(effective_start > m_blockchain.size(),
      error::wallet_internal_error, "gap before shared block batch");
  
@@ -62,18 +62,17 @@ index 2e2e17e..aa808b1 100644
    m_has_ever_refreshed_from_node = true;
    m_first_refresh_done = true;
 diff --git a/src/wallet/wallet2.h b/src/wallet/wallet2.h
-index 05fab0c..c3b6b54 100644
+index 3bcada9..1ca642f 100644
 --- a/src/wallet/wallet2.h
 +++ b/src/wallet/wallet2.h
-@@ -1938,7 +1938,7 @@ private:
+@@ -1951,8 +1951,8 @@ private:
      bool pull_hashes_extra(epee::net_utils::http::abstract_http_client &client, uint64_t start_height, std::vector<crypto::hash> &hashes, uint64_t &resp_start_height);
      void fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, bool force = false);
      void pull_and_parse_next_blocks(bool first, bool try_incremental, uint64_t start_height, uint64_t &blocks_start_height, uint64_t prev_blocks_start_height, std::list<crypto::hash> &short_chain_history, const std::vector<cryptonote::block_complete_entry> &prev_blocks, const std::vector<parsed_block> &prev_parsed_blocks, std::vector<cryptonote::block_complete_entry> &blocks, std::vector<parsed_block> &parsed_blocks, bool &last, bool &error, std::exception_ptr &exception);
 -    void process_parsed_blocks(uint64_t start_height, const std::vector<cryptonote::block_complete_entry> &blocks, const std::vector<parsed_block> &parsed_blocks, uint64_t& blocks_added, std::map<std::pair<uint64_t, uint64_t>, size_t> *output_tracker_cache = NULL);
+-    bool accept_pool_tx_for_processing(const crypto::hash &txid, const std::unordered_set<crypto::hash> &payments_tx_hashes);
 +    void process_parsed_blocks(uint64_t start_height, const std::vector<cryptonote::block_complete_entry> &blocks, const std::vector<parsed_block> &parsed_blocks, uint64_t& blocks_added, std::map<std::pair<uint64_t, uint64_t>, size_t> *output_tracker_cache = NULL, size_t block_offset = 0);
-     bool accept_pool_tx_for_processing(const crypto::hash &txid);
++    bool accept_pool_tx_for_processing(const crypto::hash &txid);
      void process_unconfirmed_transfer(bool incremental, const crypto::hash &txid, wallet2::unconfirmed_transfer_details &tx_details, bool seen_in_pool, std::chrono::system_clock::time_point now, bool refreshed);
      void process_pool_info_extent(const cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::response &res, std::vector<std::tuple<cryptonote::transaction, crypto::hash, bool>> &process_txs, bool refreshed);
--- 
-2.50.1 (Apple Git-155)
-
+     void update_pool_state_by_pool_query(std::vector<std::tuple<cryptonote::transaction, crypto::hash, bool>> &process_txs, bool refreshed = false);

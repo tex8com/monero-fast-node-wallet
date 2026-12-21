@@ -1,7 +1,7 @@
-From c1407e4cc0e7491de19ed4d47f42c6a302e0d998 Mon Sep 17 00:00:00 2001
+From a47edb3baee6e871634173e98135d34ac7569bae Mon Sep 17 00:00:00 2001
 From: omesh <roland@nordhain.com>
 Date: Sat, 18 Apr 2026 19:57:22 -0500
-Subject: [PATCH 05/14] perf: parallel fast_refresh + hot-block diagnostics +
+Subject: [PATCH] perf: parallel fast_refresh + hot-block diagnostics +
  corruption recovery
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
@@ -34,12 +34,12 @@ These changes unlock the ~5× faster cuprate fast-rpc node (tex8com/cuprate
 fast-rpc branch) and give us the visibility to find further bottlenecks.
 ---
  .../include/storages/http_abstract_invoke.h   |  28 +-
- src/wallet/wallet2.cpp                        | 428 +++++++++++++++++-
- src/wallet/wallet2.h                          |   3 +-
- 3 files changed, 436 insertions(+), 23 deletions(-)
+ src/wallet/wallet2.cpp                        | 442 ++++++++++++++++--
+ src/wallet/wallet2.h                          |   6 +-
+ 3 files changed, 442 insertions(+), 34 deletions(-)
 
 diff --git a/contrib/epee/include/storages/http_abstract_invoke.h b/contrib/epee/include/storages/http_abstract_invoke.h
-index 2aa34d23..b90fb80b 100644
+index 2aa34d2..b90fb80 100644
 --- a/contrib/epee/include/storages/http_abstract_invoke.h
 +++ b/contrib/epee/include/storages/http_abstract_invoke.h
 @@ -76,16 +76,21 @@ namespace epee
@@ -110,7 +110,7 @@ index 2aa34d23..b90fb80b 100644
  
      template<class t_request, class t_response, class t_transport>
 diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
-index 3dff48e5..2d201262 100644
+index e79fe42..d7a00d0 100644
 --- a/src/wallet/wallet2.cpp
 +++ b/src/wallet/wallet2.cpp
 @@ -29,6 +29,8 @@
@@ -122,7 +122,7 @@ index 3dff48e5..2d201262 100644
  #include <numeric>
  #include <tuple>
  #include <queue>
-@@ -1254,7 +1256,7 @@ wallet2::wallet2(network_type nettype, uint64_t kdf_rounds, bool unattended, std
+@@ -1261,7 +1263,7 @@ wallet2::wallet2(network_type nettype, uint64_t kdf_rounds, bool unattended, std
    m_light_wallet_balance(0),
    m_light_wallet_unlocked_balance(0),
    m_original_keys_available(false),
@@ -131,7 +131,7 @@ index 3dff48e5..2d201262 100644
    m_key_device_type(hw::device::device_type::SOFTWARE),
    m_ring_history_saved(true),
    m_ringdb(),
-@@ -2336,10 +2338,12 @@ bool wallet2::spends_one_of_ours(const cryptonote::transaction &tx) const
+@@ -2351,10 +2353,12 @@ bool wallet2::spends_one_of_ours(const cryptonote::transaction &tx) const
  void wallet2::process_new_transaction(const crypto::hash &txid, const cryptonote::transaction& tx, const std::vector<uint64_t> &o_indices, uint64_t height, uint8_t block_version, uint64_t ts, bool miner_tx, bool pool, bool double_spend_seen, const tx_cache_data &tx_cache_data, std::map<std::pair<uint64_t, uint64_t>, size_t> *output_tracker_cache, bool ignore_callbacks)
  {
    PERF_TIMER(process_new_transaction);
@@ -144,7 +144,7 @@ index 3dff48e5..2d201262 100644
  
    // per receiving subaddress index
    std::unordered_map<cryptonote::subaddress_index, uint64_t> tx_money_got_in_outs;
-@@ -2693,6 +2697,7 @@ void wallet2::process_new_transaction(const crypto::hash &txid, const cryptonote
+@@ -2715,6 +2719,7 @@ void wallet2::process_new_transaction(const crypto::hash &txid, const cryptonote
    }
  
    THROW_WALLET_EXCEPTION_IF(tx_money_got_in_outs.size() != tx_amounts_individual_outs.size(), error::wallet_internal_error, "Inconsistent size of output arrays");
@@ -152,7 +152,7 @@ index 3dff48e5..2d201262 100644
  
    uint64_t tx_money_spent_in_ins = 0;
    // The line below is equivalent to "boost::optional<uint32_t> subaddr_account;", but avoids the GCC warning: ‘*((void*)& subaddr_account +4)’ may be used uninitialized in this function
-@@ -2967,6 +2972,24 @@ void wallet2::process_new_transaction(const crypto::hash &txid, const cryptonote
+@@ -2985,6 +2990,24 @@ void wallet2::process_new_transaction(const crypto::hash &txid, const cryptonote
      if (tx_notify)
        tx_notify->notify("%s", epee::string_tools::pod_to_hex(txid).c_str(), NULL);
    }
@@ -177,7 +177,7 @@ index 3dff48e5..2d201262 100644
  }
  //----------------------------------------------------------------------------------------------------
  void wallet2::process_unconfirmed(const crypto::hash &txid, const cryptonote::transaction& tx, uint64_t height)
-@@ -3042,35 +3065,69 @@ void wallet2::process_new_blockchain_entry(const cryptonote::block& b, const cry
+@@ -3060,35 +3083,69 @@ void wallet2::process_new_blockchain_entry(const cryptonote::block& b, const cry
        " not match with daemon response size=" + std::to_string(parsed_block.o_indices.indices.size()));
  
    //handle transactions from new block
@@ -259,7 +259,7 @@ index 3dff48e5..2d201262 100644
  }
  //----------------------------------------------------------------------------------------------------
  void wallet2::get_short_chain_history(std::list<crypto::hash>& ids, uint64_t granularity) const
-@@ -3249,6 +3306,7 @@ void wallet2::pull_blocks(bool first, bool try_incremental, uint64_t start_heigh
+@@ -3266,6 +3323,7 @@ void wallet2::pull_blocks(bool first, bool try_incremental, uint64_t start_heigh
  bool wallet2::pull_blocks_extra(
      epee::net_utils::http::abstract_http_client &client,
      uint64_t start_height,
@@ -267,7 +267,7 @@ index 3dff48e5..2d201262 100644
      std::vector<cryptonote::block_complete_entry> &blocks,
      std::vector<cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::block_output_indices> &o_indices)
  {
-@@ -3256,18 +3314,78 @@ bool wallet2::pull_blocks_extra(
+@@ -3273,18 +3331,78 @@ bool wallet2::pull_blocks_extra(
    cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::response res = AUTO_VAL_INIT(res);
    req.prune = true;
    req.start_height = start_height;
@@ -346,7 +346,7 @@ index 3dff48e5..2d201262 100644
  void wallet2::pull_hashes(uint64_t start_height, uint64_t &blocks_start_height, const std::list<crypto::hash> &short_chain_history, std::vector<crypto::hash> &hashes)
  {
    cryptonote::COMMAND_RPC_GET_HASHES_FAST::request req = AUTO_VAL_INIT(req);
-@@ -3280,7 +3398,16 @@ void wallet2::pull_hashes(uint64_t start_height, uint64_t &blocks_start_height,
+@@ -3297,7 +3415,16 @@ void wallet2::pull_hashes(uint64_t start_height, uint64_t &blocks_start_height,
      const boost::lock_guard<boost::recursive_mutex> lock{m_daemon_rpc_mutex};
      req.client = get_client_signature();
      uint64_t pre_call_credits = m_rpc_payment_state.credits;
@@ -363,7 +363,7 @@ index 3dff48e5..2d201262 100644
      THROW_ON_RPC_RESPONSE_ERROR(r, {}, res, "gethashes.bin", error::get_hashes_error, get_rpc_status(res.status));
      check_rpc_cost("/gethashes.bin", res.credits, pre_call_credits, 1 + res.m_block_ids.size() * COST_PER_BLOCK_HASH);
    }
-@@ -3291,20 +3418,37 @@ void wallet2::pull_hashes(uint64_t start_height, uint64_t &blocks_start_height,
+@@ -3308,19 +3435,36 @@ void wallet2::pull_hashes(uint64_t start_height, uint64_t &blocks_start_height,
  //----------------------------------------------------------------------------------------------------
  void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cryptonote::block_complete_entry> &blocks, const std::vector<parsed_block> &parsed_blocks, uint64_t& blocks_added, std::map<std::pair<uint64_t, uint64_t>, size_t> *output_tracker_cache)
  {
@@ -384,7 +384,6 @@ index 3dff48e5..2d201262 100644
 +  }
  
    tools::threadpool& tpool = tools::threadpool::getInstanceForCompute();
-   tools::threadpool::waiter waiter(tpool);
  
    size_t num_txes = 0;
 +  size_t num_outputs = 0;
@@ -401,12 +400,14 @@ index 3dff48e5..2d201262 100644
 +    << " m_blockchain.size=" << m_blockchain.size());
 +  auto t_hash0 = std::chrono::steady_clock::now();
    size_t txidx = 0;
+   tools::threadpool::waiter cache_waiter(tpool);
    for (size_t i = 0; i < blocks.size(); ++i)
-   {
-@@ -3326,11 +3470,15 @@ void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cry
+@@ -3342,12 +3486,16 @@ void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cry
+     }
    }
    THROW_WALLET_EXCEPTION_IF(txidx != num_txes, error::wallet_internal_error, "txidx does not match tx_cache_data size");
-   THROW_WALLET_EXCEPTION_IF(!waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
+-  THROW_WALLET_EXCEPTION_IF(!cache_waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
++  THROW_WALLET_EXCEPTION_IF(!waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
 +  auto t_hash1 = std::chrono::steady_clock::now();
 +  MWARNING("PERF process_parsed_blocks: cache_tx_data(hash) " << num_txes << " txs in "
 +    << std::chrono::duration_cast<std::chrono::milliseconds>(t_hash1 - t_hash0).count() << "ms");
@@ -419,10 +420,12 @@ index 3dff48e5..2d201262 100644
  
    auto gender = [&](wallet2::is_out_data &iod) {
      if (!hwdev.generate_key_derivation(iod.pkey, keys.m_view_secret_key, iod.derivation))
-@@ -3354,6 +3502,10 @@ void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cry
+@@ -3371,7 +3519,11 @@ void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cry
+         gender(iod);
      }, true);
    }
-   THROW_WALLET_EXCEPTION_IF(!waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
+-  THROW_WALLET_EXCEPTION_IF(!derivation_waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
++  THROW_WALLET_EXCEPTION_IF(!waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
 +  auto t_gender1 = std::chrono::steady_clock::now();
 +  MWARNING("PERF process_parsed_blocks: generate_key_derivation phase in "
 +    << std::chrono::duration_cast<std::chrono::milliseconds>(t_gender1 - t_gender0).count() << "ms");
@@ -430,10 +433,12 @@ index 3dff48e5..2d201262 100644
  
    auto geniod = [&](const cryptonote::transaction &tx, size_t n_vouts, size_t txidx) {
      for (size_t k = 0; k < n_vouts; ++k)
-@@ -3444,15 +3596,25 @@ void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cry
+@@ -3465,16 +3617,26 @@ void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cry
+     }
      THROW_WALLET_EXCEPTION_IF(num_batch_txes != geniods.size(), error::wallet_internal_error, "txes batched for thread pool did not reach expected value");
    }
-   THROW_WALLET_EXCEPTION_IF(!waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
+-  THROW_WALLET_EXCEPTION_IF(!output_waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
++  THROW_WALLET_EXCEPTION_IF(!waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
 +  auto t_geniod1 = std::chrono::steady_clock::now();
 +  MWARNING("PERF process_parsed_blocks: geniod(scan outputs) " << num_outputs << " outputs in "
 +    << std::chrono::duration_cast<std::chrono::milliseconds>(t_geniod1 - t_geniod0).count() << "ms");
@@ -456,7 +461,7 @@ index 3dff48e5..2d201262 100644
      if(current_index >= m_blockchain.size())
      {
        process_new_blockchain_entry(bl, blocks[i], parsed_blocks[i], bl_id, current_index, tx_cache_data, tx_cache_data_offset, output_tracker_cache);
-@@ -3478,9 +3640,37 @@ void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cry
+@@ -3500,9 +3662,37 @@ void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cry
      {
        LOG_PRINT_L2("Block is already in blockchain: " << string_tools::pod_to_hex(bl_id));
      }
@@ -494,7 +499,7 @@ index 3dff48e5..2d201262 100644
  }
  //----------------------------------------------------------------------------------------------------
  void wallet2::refresh(bool trusted_daemon)
-@@ -3537,8 +3727,14 @@ void wallet2::pull_and_parse_next_blocks(bool first, bool try_incremental, uint6
+@@ -3559,8 +3749,14 @@ void wallet2::pull_and_parse_next_blocks(bool first, bool try_incremental, uint6
      // pull the new blocks
      std::vector<cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::block_output_indices> o_indices;
      uint64_t current_height;
@@ -509,7 +514,7 @@ index 3dff48e5..2d201262 100644
  
      // parallel prefetch of subsequent batches using dedicated connections
      if (!blocks.empty() && blocks.size() >= 10 && !m_pull_clients.empty())
-@@ -3557,25 +3753,57 @@ void wallet2::pull_and_parse_next_blocks(bool first, bool try_incremental, uint6
+@@ -3579,25 +3775,57 @@ void wallet2::pull_and_parse_next_blocks(bool first, bool try_incremental, uint6
          };
          std::vector<PrefetchBatch> batches(num_parallel);
  
@@ -573,26 +578,29 @@ index 3dff48e5..2d201262 100644
  
      tools::threadpool& tpool = tools::threadpool::getInstanceForCompute();
      tools::threadpool::waiter waiter(tpool);
-@@ -4045,8 +4273,16 @@ void wallet2::fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height,
+@@ -4046,10 +4274,16 @@ bool wallet2::fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height,
    }
  
    size_t current_index = m_blockchain.size();
+-  while(refresh_running() && current_index < stop_height)
 +
 +  auto t_fr0 = std::chrono::steady_clock::now();
 +  size_t fr_rounds = 0;
 +
-   while(m_run.load(std::memory_order_relaxed) && current_index < stop_height)
++  while(m_run.load(std::memory_order_relaxed) && current_index < stop_height)
    {
+-    if (max_pulls > 0 && num_pulls++ >= max_pulls)
+-      return false; // pull budget reached, caller may resume on a later call
 +    ++fr_rounds;
 +    // First round: sequential pull_hashes with short_chain_history to get daemon to tell us
 +    // where to start (first_known_height). Subsequent rounds: we know the daemon's tip layout,
 +    // so we can parallel-fetch hash batches using start_height only (empty block_ids path).
      pull_hashes(0, blocks_start_height, short_chain_history, hashes);
      if (hashes.size() <= 3)
-       return;
-@@ -4055,6 +4291,13 @@ void wallet2::fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height,
+       return true;
+@@ -4058,6 +4292,13 @@ bool wallet2::fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height,
        MERROR("Blocks start before blockchain offset: " << blocks_start_height << " " << m_blockchain.offset());
-       return;
+       return true;
      }
 +    if (blocks_start_height > m_blockchain.size())
 +    {
@@ -604,9 +612,9 @@ index 3dff48e5..2d201262 100644
      current_index = blocks_start_height;
      if (hashes.size() + current_index < stop_height) {
        drop_from_short_history(short_chain_history, 3);
-@@ -4088,7 +4331,99 @@ void wallet2::fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height,
+@@ -4091,8 +4332,99 @@ bool wallet2::fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height,
        if (current_index >= stop_height)
-         return;
+         return true;
      }
 +
 +    // PARALLEL FAST REFRESH: after the sequential pull_hashes establishes alignment,
@@ -697,6 +705,7 @@ index 3dff48e5..2d201262 100644
 +      get_short_chain_history(short_chain_history);
 +    }
    }
+-  return true;
 +  auto t_fr1 = std::chrono::steady_clock::now();
 +  MWARNING("PERF fast_refresh DONE rounds=" << fr_rounds << " current_index=" << current_index
 +    << " stop_height=" << stop_height
@@ -704,20 +713,21 @@ index 3dff48e5..2d201262 100644
  }
  
  
-@@ -4252,8 +4587,12 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
+@@ -4263,8 +4595,12 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
    // infer when we get an incoming output
  
    bool first = true, last = false;
+-  while(refresh_running() && blocks_fetched < max_blocks)
 +  size_t iter_count = 0;
 +  auto t_refresh_start = std::chrono::steady_clock::now();
-   while(m_run.load(std::memory_order_relaxed) && blocks_fetched < max_blocks)
++  while(m_run.load(std::memory_order_relaxed) && blocks_fetched < max_blocks)
    {
 +    ++iter_count;
 +    auto t_iter0 = std::chrono::steady_clock::now();
      uint64_t next_blocks_start_height;
      std::vector<cryptonote::block_complete_entry> next_blocks;
      std::vector<parsed_block> next_parsed_blocks;
-@@ -4272,6 +4611,11 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
+@@ -4283,6 +4619,11 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
          m_node_rpc_proxy.set_height(m_blockchain.size());
          break;
        }
@@ -729,7 +739,7 @@ index 3dff48e5..2d201262 100644
        if (!last)
          tpool.submit(&waiter, [&]{pull_and_parse_next_blocks(first, try_incremental, start_height, next_blocks_start_height, short_chain_history, blocks, parsed_blocks, next_blocks, next_parsed_blocks, last, error, exception);});
  
-@@ -4279,10 +4623,45 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
+@@ -4290,11 +4631,45 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
        {
          try
          {
@@ -742,6 +752,7 @@ index 3dff48e5..2d201262 100644
          }
          catch (const tools::error::out_of_hashchain_bounds_error&)
          {
+-          waiter.wait();
 +          MWARNING("PERF HASHCHAIN_BOUNDS recovery: blocks_start_height=" << blocks_start_height
 +            << " m_blockchain.size=" << m_blockchain.size()
 +            << " m_blockchain.offset=" << m_blockchain.offset());
@@ -775,7 +786,7 @@ index 3dff48e5..2d201262 100644
            MINFO("Daemon claims next refresh block is out of hash chain bounds, resetting hash chain");
            uint64_t stop_height = m_blockchain.offset();
            std::vector<crypto::hash> tip(m_blockchain.size() - m_blockchain.offset());
-@@ -4342,6 +4721,13 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
+@@ -4355,6 +4730,13 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
        blocks_start_height = next_blocks_start_height;
        blocks = std::move(next_blocks);
        parsed_blocks = std::move(next_parsed_blocks);
@@ -790,20 +801,20 @@ index 3dff48e5..2d201262 100644
      catch (const tools::error::password_needed&)
      {
 diff --git a/src/wallet/wallet2.h b/src/wallet/wallet2.h
-index 5c002974..7a58d1f9 100644
+index fec7a2a..3dd63d5 100644
 --- a/src/wallet/wallet2.h
 +++ b/src/wallet/wallet2.h
-@@ -1863,8 +1863,9 @@ private:
+@@ -1876,10 +1876,10 @@ private:
       */
      void clear_user_data();
      void pull_blocks(bool first, bool try_incremental, uint64_t start_height, uint64_t& blocks_start_height, const std::list<crypto::hash> &short_chain_history, std::vector<cryptonote::block_complete_entry> &blocks, std::vector<cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::block_output_indices> &o_indices, uint64_t &current_height);
 -    bool pull_blocks_extra(epee::net_utils::http::abstract_http_client &client, uint64_t start_height, std::vector<cryptonote::block_complete_entry> &blocks, std::vector<cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::block_output_indices> &o_indices);
 +    bool pull_blocks_extra(epee::net_utils::http::abstract_http_client &client, uint64_t start_height, uint64_t max_block_count, std::vector<cryptonote::block_complete_entry> &blocks, std::vector<cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::block_output_indices> &o_indices);
      void pull_hashes(uint64_t start_height, uint64_t& blocks_start_height, const std::list<crypto::hash> &short_chain_history, std::vector<crypto::hash> &hashes);
+-    bool fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, bool force = false, uint64_t max_pulls = 0);
+-    bool refresh_running() const { return m_run.load(std::memory_order_relaxed) && !m_stopped.load(std::memory_order_relaxed); }
 +    bool pull_hashes_extra(epee::net_utils::http::abstract_http_client &client, uint64_t start_height, std::vector<crypto::hash> &hashes, uint64_t &resp_start_height);
-     void fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, bool force = false);
++    void fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, bool force = false);
      void pull_and_parse_next_blocks(bool first, bool try_incremental, uint64_t start_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, const std::vector<cryptonote::block_complete_entry> &prev_blocks, const std::vector<parsed_block> &prev_parsed_blocks, std::vector<cryptonote::block_complete_entry> &blocks, std::vector<parsed_block> &parsed_blocks, bool &last, bool &error, std::exception_ptr &exception);
      void process_parsed_blocks(uint64_t start_height, const std::vector<cryptonote::block_complete_entry> &blocks, const std::vector<parsed_block> &parsed_blocks, uint64_t& blocks_added, std::map<std::pair<uint64_t, uint64_t>, size_t> *output_tracker_cache = NULL);
--- 
-2.50.1 (Apple Git-155)
-
+     bool accept_pool_tx_for_processing(const crypto::hash &txid, const std::unordered_set<crypto::hash> &payments_tx_hashes);

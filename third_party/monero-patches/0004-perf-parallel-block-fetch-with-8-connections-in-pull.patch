@@ -1,7 +1,7 @@
-From aea06018224728274dd54a90e5f82bfe693ef317 Mon Sep 17 00:00:00 2001
+From 4579741c9d139713b40d9718f047b20bbc37c84c Mon Sep 17 00:00:00 2001
 From: omesh <roland@nordhain.com>
 Date: Sat, 18 Apr 2026 16:27:46 -0500
-Subject: [PATCH 04/14] perf: parallel block fetch with 8 connections in
+Subject: [PATCH] perf: parallel block fetch with 8 connections in
  pull_and_parse_next_blocks
 
 ---
@@ -10,10 +10,10 @@ Subject: [PATCH 04/14] perf: parallel block fetch with 8 connections in
  2 files changed, 79 insertions(+), 1 deletion(-)
 
 diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
-index af1f03d2..3dff48e5 100644
+index 55ce01a..e79fe42 100644
 --- a/src/wallet/wallet2.cpp
 +++ b/src/wallet/wallet2.cpp
-@@ -1191,7 +1191,8 @@ void wallet_device_callback::on_progress(const hw::device_progress& event)
+@@ -1197,7 +1197,8 @@ void wallet_device_callback::on_progress(const hw::device_progress& event)
  }
  
  wallet2::wallet2(network_type nettype, uint64_t kdf_rounds, bool unattended, std::unique_ptr<epee::net_utils::http::http_client_factory> http_client_factory):
@@ -22,8 +22,8 @@ index af1f03d2..3dff48e5 100644
 +  m_http_client(m_http_client_factory->create()),
    m_upper_transaction_weight_limit(0),
    m_run(true),
-   m_callback(0),
-@@ -1406,6 +1407,20 @@ bool wallet2::set_daemon(std::string daemon_address, boost::optional<epee::net_u
+   m_stopped(false),
+@@ -1418,6 +1419,20 @@ bool wallet2::set_daemon(std::string daemon_address, boost::optional<epee::net_u
  
    const std::string address = get_daemon_address();
    MINFO("setting daemon to " << address);
@@ -44,7 +44,7 @@ index af1f03d2..3dff48e5 100644
    bool ret =  m_http_client->set_server(address, get_daemon_login(), std::move(ssl_options));
    if (ret)
    {
-@@ -3231,6 +3246,28 @@ void wallet2::pull_blocks(bool first, bool try_incremental, uint64_t start_heigh
+@@ -3248,6 +3263,28 @@ void wallet2::pull_blocks(bool first, bool try_incremental, uint64_t start_heigh
  
  }
  //----------------------------------------------------------------------------------------------------
@@ -73,7 +73,7 @@ index af1f03d2..3dff48e5 100644
  void wallet2::pull_hashes(uint64_t start_height, uint64_t &blocks_start_height, const std::list<crypto::hash> &short_chain_history, std::vector<crypto::hash> &hashes)
  {
    cryptonote::COMMAND_RPC_GET_HASHES_FAST::request req = AUTO_VAL_INIT(req);
-@@ -3503,6 +3540,43 @@ void wallet2::pull_and_parse_next_blocks(bool first, bool try_incremental, uint6
+@@ -3525,6 +3562,43 @@ void wallet2::pull_and_parse_next_blocks(bool first, bool try_incremental, uint6
      pull_blocks(first, try_incremental, start_height, blocks_start_height, short_chain_history, blocks, o_indices, current_height);
      THROW_WALLET_EXCEPTION_IF(blocks.size() != o_indices.size(), error::wallet_internal_error, "Mismatched sizes of blocks and o_indices");
  
@@ -118,18 +118,18 @@ index af1f03d2..3dff48e5 100644
      tools::threadpool::waiter waiter(tpool);
      parsed_blocks.resize(blocks.size());
 diff --git a/src/wallet/wallet2.h b/src/wallet/wallet2.h
-index a765dc47..5c002974 100644
+index 9355a43..fec7a2a 100644
 --- a/src/wallet/wallet2.h
 +++ b/src/wallet/wallet2.h
-@@ -1863,6 +1863,7 @@ private:
+@@ -1876,6 +1876,7 @@ private:
       */
      void clear_user_data();
      void pull_blocks(bool first, bool try_incremental, uint64_t start_height, uint64_t& blocks_start_height, const std::list<crypto::hash> &short_chain_history, std::vector<cryptonote::block_complete_entry> &blocks, std::vector<cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::block_output_indices> &o_indices, uint64_t &current_height);
 +    bool pull_blocks_extra(epee::net_utils::http::abstract_http_client &client, uint64_t start_height, std::vector<cryptonote::block_complete_entry> &blocks, std::vector<cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::block_output_indices> &o_indices);
      void pull_hashes(uint64_t start_height, uint64_t& blocks_start_height, const std::list<crypto::hash> &short_chain_history, std::vector<crypto::hash> &hashes);
-     void fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, bool force = false);
-     void pull_and_parse_next_blocks(bool first, bool try_incremental, uint64_t start_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, const std::vector<cryptonote::block_complete_entry> &prev_blocks, const std::vector<parsed_block> &prev_parsed_blocks, std::vector<cryptonote::block_complete_entry> &blocks, std::vector<parsed_block> &parsed_blocks, bool &last, bool &error, std::exception_ptr &exception);
-@@ -1968,7 +1969,10 @@ private:
+     bool fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, bool force = false, uint64_t max_pulls = 0);
+     bool refresh_running() const { return m_run.load(std::memory_order_relaxed) && !m_stopped.load(std::memory_order_relaxed); }
+@@ -1983,7 +1984,10 @@ private:
      std::string m_wallet_file;
      std::string m_keys_file;
      std::string m_mms_file;
@@ -140,6 +140,3 @@ index a765dc47..5c002974 100644
      hashchain m_blockchain;
      serializable_unordered_map<crypto::hash, unconfirmed_transfer_details> m_unconfirmed_txs;
      serializable_unordered_map<crypto::hash, confirmed_transfer_details> m_confirmed_txs;
--- 
-2.50.1 (Apple Git-155)
-

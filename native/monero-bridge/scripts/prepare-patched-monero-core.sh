@@ -10,7 +10,7 @@ monero_patch_package_dir="${monero_patch_repo_root}/third_party/monero-patches"
 monero_patch_lock="${monero_patch_package_dir}/upstream.lock"
 monero_patch_series="${monero_patch_package_dir}/series"
 monero_patch_checkout_script="${monero_patch_script_dir}/checkout-pinned-source.sh"
-monero_patch_source_dir="${MONERO_SOURCE_DIR:-${monero_patch_repo_root}/build/monero-v0.18.4.6-tex8-patched}"
+monero_patch_source_dir="${MONERO_SOURCE_DIR:-${monero_patch_repo_root}/build/monero-v0.18.5.5-tex8-patched}"
 
 monero_patch_lock_value() {
   local key="$1"

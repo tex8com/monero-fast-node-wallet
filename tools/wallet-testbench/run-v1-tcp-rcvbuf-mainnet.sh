@@ -5,6 +5,8 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+core_ref="$(sed -n 's/^upstream_ref=//p' "${repo_root}/third_party/monero-patches/upstream.lock")"
+source_root="${MONERO_SOURCE_DIR:-/Volumes/4TB/CACHE/monero-fast-wallet-build/monero-${core_ref:?missing Monero ref}-tex8-full}"
 run_id="${1:?usage: $0 <unique-run-id>}"
 base="${repo_root}/build/wallet-testbench/jan-2026-mainnet"
 result_dir="${base}/${run_id}"
@@ -78,9 +80,9 @@ umask 077
   printf 'runner_path=%s\n' "$runner"
   shasum -a 256 "$runner"
   printf 'password_source=local testbench file (not printed)\n'
-  printf 'wallet_source_commit=%s\n' "$(git -C /Volumes/4TB/CACHE/monero-fast-wallet-build/monero-v0.18.4.6-tex8-full rev-parse HEAD)"
+  printf 'wallet_source_commit=%s\n' "$(git -C "$source_root" rev-parse HEAD)"
   printf 'wallet_grpc_client_source_sha256='
-  shasum -a 256 /Volumes/4TB/CACHE/monero-fast-wallet-build/monero-v0.18.4.6-tex8-full/src/wallet/grpc_stream/grpc_block_stream_client.cpp
+  shasum -a 256 "${source_root}/src/wallet/grpc_stream/grpc_block_stream_client.cpp"
   printf 'product_repo_commit=%s\n' "$(git -C "$repo_root" rev-parse HEAD)"
   printf 'client_tcp_sysctl:\n'
   sysctl kern.ipc.maxsockbuf net.inet.tcp.recvspace net.inet.tcp.autorcvbufmax net.inet.tcp.sendspace net.inet.tcp.autosndbufmax net.inet.tcp.win_scale_factor

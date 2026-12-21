@@ -1,9 +1,9 @@
 # Official Monero base. Update this file only after the patch series applies
 # cleanly and the wallet build/test gates pass against the new commit.
 upstream_url=https://github.com/monero-project/monero.git
-upstream_ref=v0.18.4.6
-upstream_commit=dbcc7d212c094bd1a45f7291dbb99a4b4627a96d
-upstream_tree=c592d864569be294d2bdca25b674cd17f78614e5
+upstream_ref=v0.18.5.5
+upstream_commit=618450bc6b3c9fc87f82156c9b6153f6af00b814
+upstream_tree=a496089372fe754ccc7cc0351d9f2670984b0f4f
 # Patch 0058 exposes only the local pending Ledger key-image queue length.
 # Patch 0059 preserves an active Ledger transport and uses a public-address
 # readiness probe; patch 0060 accepts an empty gRPC response at the chain tip
@@ -115,8 +115,8 @@ upstream_tree=c592d864569be294d2bdca25b674cd17f78614e5
 # password changes only after fresh validation over the current transport.
 # A cache at a prior verified tree may advance in place; a fresh checkout must
 # apply the complete series and reach `patched_tree` below.
-previous_patched_tree=501b20bc7997954ad08cc24fad57eebfa4a559f2
-previous_patch_count=105
+previous_patched_tree=4b1074f490698e031312af3dfa9ee1a2f31e4cb7
+previous_patch_count=106
 # Patch 0100 rejects already confirmed pool transactions, preserves confirmed
 # spend heights through pending timeouts, and repairs stale local spend/pool
 # metadata only from confirmed transaction hashes, rings and known Key Images.
@@ -124,7 +124,9 @@ previous_patch_count=105
 # A stopped/joined API refresh worker cannot be reactivated by transaction helpers.
 # Patch 0105 retries freed spool quota without waiting for unrelated RAM slots.
 # Patch 0106 repairs a stalled historical gRPC stripe without restarting healthy lanes.
-patched_tree=bb95b273f017713e4487054b7dcb64ab0183d5ef
+# Patch 0107 reconciles wallet2 refresh, pool checks and the official RandomX
+# submodule with the TEX8 streaming and mobile build requirements.
+patched_tree=758cc932ffb73b24cc096e74e73d302896b4d933
 
 # The applied patch files in series are the source of truth. `git am` creates
 # a new local integration commit on every fresh checkout, so its SHA must not

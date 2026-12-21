@@ -1,0 +1,345 @@
+From 48d913b32d1a9d5b46ded2ad4b040247b29b47a6 Mon Sep 17 00:00:00 2001
+From: TEX8 Monero Patch Integrator <monero-patches@tex8.local>
+Date: Mon, 21 Dec 2026 14:23:30 -0500
+Subject: [PATCH] wallet: combine 0.18.5.5 refresh, pool handling and mobile
+ RandomX configuration
+
+---
+ external/CMakeLists.txt         | 26 ++++++++++++-
+ external/randomx-jit.patch      | 68 +++++++++++++++++++++++++++++++++
+ src/simplewallet/CMakeLists.txt |  6 +--
+ src/wallet/wallet2.cpp          | 55 +++++++++++---------------
+ src/wallet/wallet2.h            |  6 ++-
+ 5 files changed, 123 insertions(+), 38 deletions(-)
+ create mode 100644 external/randomx-jit.patch
+
+diff --git a/external/CMakeLists.txt b/external/CMakeLists.txt
+index 5bdd5d9..350bf5d 100644
+--- a/external/CMakeLists.txt
++++ b/external/CMakeLists.txt
+@@ -44,4 +44,28 @@ endif()
+ add_subdirectory(db_drivers)
+ add_subdirectory(easylogging++)
+ add_subdirectory(qrcodegen)
+-add_subdirectory(randomx EXCLUDE_FROM_ALL)
++# Desktop uses the official RandomX checkout directly. Mobile builds need
++# the TEX8 JIT switch without modifying the authenticated submodule.
++option(RANDOMX_ENABLE_JIT "Build RandomX JIT compiler sources" ON)
++if(RANDOMX_ENABLE_JIT)
++  add_subdirectory(randomx EXCLUDE_FROM_ALL)
++else()
++  find_package(Git REQUIRED)
++  set(rx_source "${CMAKE_CURRENT_BINARY_DIR}/randomx-no-jit")
++  file(MAKE_DIRECTORY "${rx_source}")
++  file(COPY randomx/src randomx/LICENSE DESTINATION "${rx_source}")
++  configure_file(randomx/CMakeLists.txt "${rx_source}/CMakeLists.txt" COPYONLY)
++  configure_file(randomx/src/common.hpp "${rx_source}/src/common.hpp" COPYONLY)
++  # Git otherwise skips paths when the build directory is inside another checkout.
++  execute_process(COMMAND "${CMAKE_COMMAND}" -E env
++    "GIT_CEILING_DIRECTORIES=${CMAKE_CURRENT_BINARY_DIR}"
++    "${GIT_EXECUTABLE}" apply --no-index
++    "${CMAKE_CURRENT_SOURCE_DIR}/randomx-jit.patch"
++    WORKING_DIRECTORY "${rx_source}" RESULT_VARIABLE rx_result)
++  file(STRINGS "${rx_source}/src/common.hpp" rx_guard REGEX "^#if defined\\(RANDOMX_DISABLE_JIT\\)")
++  file(STRINGS "${rx_source}/CMakeLists.txt" rx_define REGEX "RANDOMX_DISABLE_JIT=1")
++  if(NOT rx_result STREQUAL "0" OR NOT rx_guard OR NOT rx_define)
++    message(FATAL_ERROR "Cannot apply the TEX8 RandomX JIT switch")
++  endif()
++  add_subdirectory("${rx_source}" randomx EXCLUDE_FROM_ALL)
++endif()
+diff --git a/external/randomx-jit.patch b/external/randomx-jit.patch
+new file mode 100644
+index 0000000..1bae8e6
+--- /dev/null
++++ b/external/randomx-jit.patch
+@@ -0,0 +1,68 @@
++diff --git a/CMakeLists.txt b/CMakeLists.txt
++index ebbdff2..03738f0 100644
++--- a/CMakeLists.txt
+++++ b/CMakeLists.txt
++@@ -30,6 +30,8 @@ cmake_minimum_required(VERSION 3.5)
++
++ project(RandomX)
++
+++option(RANDOMX_ENABLE_JIT "Build RandomX JIT compiler sources" ON)
+++
++ set(randomx_sources
++ src/aes_hash.cpp
++ src/argon2_ref.c
++@@ -96,7 +98,7 @@ function(add_flag flag)
++ endfunction()
++
++ # x86-64
++-if ((CMAKE_SIZEOF_VOID_P EQUAL 8) AND (ARCH_ID STREQUAL "x86_64" OR ARCH_ID STREQUAL "x86-64" OR ARCH_ID STREQUAL "amd64"))
+++if (RANDOMX_ENABLE_JIT AND (CMAKE_SIZEOF_VOID_P EQUAL 8) AND (ARCH_ID STREQUAL "x86_64" OR ARCH_ID STREQUAL "x86-64" OR ARCH_ID STREQUAL "amd64"))
++   list(APPEND randomx_sources
++     src/jit_compiler_x86.cpp)
++
++@@ -150,7 +152,7 @@ if(ARCH_ID STREQUAL "ppc64" OR ARCH_ID STREQUAL "ppc64le")
++ endif()
++
++ # ARMv8
++-if(ARM_ID STREQUAL "aarch64" OR ARM_ID STREQUAL "arm64" OR ARM_ID STREQUAL "armv8-a")
+++if(RANDOMX_ENABLE_JIT AND (ARM_ID STREQUAL "aarch64" OR ARM_ID STREQUAL "arm64" OR ARM_ID STREQUAL "armv8-a"))
++   list(APPEND randomx_sources
++     src/jit_compiler_a64_static.S
++     src/jit_compiler_a64.cpp)
++@@ -174,7 +176,7 @@ if(ARM_ID STREQUAL "aarch64" OR ARM_ID STREQUAL "arm64" OR ARM_ID STREQUAL "armv
++ endif()
++
++ # RISC-V
++-if(ARCH_ID STREQUAL "riscv64")
+++if(RANDOMX_ENABLE_JIT AND ARCH_ID STREQUAL "riscv64")
++   list(APPEND randomx_sources
++     src/jit_compiler_rv64_static.S
++     src/jit_compiler_rv64.cpp)
++@@ -213,6 +215,10 @@ set(RANDOMX_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/src" CACHE STRING "RandomX Incl
++
++ add_library(randomx ${randomx_sources})
++
+++if(NOT RANDOMX_ENABLE_JIT)
+++  target_compile_definitions(randomx PUBLIC RANDOMX_DISABLE_JIT=1)
+++endif()
+++
++ if(TARGET generate-asm)
++   add_dependencies(randomx generate-asm)
++ endif()
++diff --git a/src/common.hpp b/src/common.hpp
++index f4b8534..ae994fa 100644
++--- a/src/common.hpp
+++++ b/src/common.hpp
++@@ -114,7 +114,11 @@ namespace randomx {
++ #endif
++ #endif
++
++-#if defined(_M_X64) || defined(__x86_64__)
+++#if defined(RANDOMX_DISABLE_JIT)
+++	#define RANDOMX_HAVE_COMPILER 0
+++	class JitCompilerFallback;
+++	using JitCompiler = JitCompilerFallback;
+++#elif defined(_M_X64) || defined(__x86_64__)
++ 	#define RANDOMX_HAVE_COMPILER 1
++ 	#define RANDOMX_COMPILER_X86
++ 	class JitCompilerX86;
+diff --git a/src/simplewallet/CMakeLists.txt b/src/simplewallet/CMakeLists.txt
+index 79634db..a59855e 100644
+--- a/src/simplewallet/CMakeLists.txt
++++ b/src/simplewallet/CMakeLists.txt
+@@ -134,9 +134,9 @@ execute_process(
+   COMMAND "${GIT_EXECUTABLE}" -C "${CMAKE_SOURCE_DIR}" rev-parse "HEAD^{tree}"
+   OUTPUT_VARIABLE MFW_MONERO_PATCHED_TREE
+   OUTPUT_STRIP_TRAILING_WHITESPACE)
+-set(MFW_MONERO_UPSTREAM_COMMIT "dbcc7d212c094bd1a45f7291dbb99a4b4627a96d" CACHE STRING "Pinned official Monero base")
+-set(MFW_MONERO_UPSTREAM_TREE "c592d864569be294d2bdca25b674cd17f78614e5" CACHE STRING "Pinned official Monero tree")
+-set(MFW_MONERO_PATCH_COUNT "77" CACHE STRING "Applied TEX8 Monero patch count")
++set(MFW_MONERO_UPSTREAM_COMMIT "618450bc6b3c9fc87f82156c9b6153f6af00b814" CACHE STRING "Pinned official Monero base")
++set(MFW_MONERO_UPSTREAM_TREE "a496089372fe754ccc7cc0351d9f2670984b0f4f" CACHE STRING "Pinned official Monero tree")
++set(MFW_MONERO_PATCH_COUNT "107" CACHE STRING "Applied TEX8 Monero patch count")
+ set(MFW_PRODUCT_COMMIT "unknown" CACHE STRING "Monero Fast Wallet product commit")
+ set(MFW_PRODUCT_DIRTY "unknown" CACHE STRING "Monero Fast Wallet product dirty state")
+ set(MFW_CUPRATE_COMMIT "c041a8de1a0c27580e6816710c9443ff840287de" CACHE STRING "Pinned Cuprate product commit")
+diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
+index ced4d6b..ced630c 100644
+--- a/src/wallet/wallet2.cpp
++++ b/src/wallet/wallet2.cpp
+@@ -4064,7 +4064,7 @@ void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cry
+     }
+   }
+   THROW_WALLET_EXCEPTION_IF(txidx != num_txes, error::wallet_internal_error, "txidx does not match tx_cache_data size");
+-  THROW_WALLET_EXCEPTION_IF(!waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
++  THROW_WALLET_EXCEPTION_IF(!cache_waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
+   auto t_hash1 = std::chrono::steady_clock::now();
+   const double cache_tx_ms = std::chrono::duration<double, std::milli>(
+     t_hash1 - t_hash0).count();
+@@ -4101,6 +4101,7 @@ void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cry
+       apply_derivation_failure(iod);
+   };
+
++  tools::threadpool::waiter derivation_waiter(tpool);
+   constexpr size_t DERIVATION_BATCH_SIZE = 100;
+   size_t derivation_count = 0;
+   for (const auto &slot : tx_cache_data)
+@@ -4155,7 +4156,7 @@ void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cry
+     {
+       const size_t batch_end = std::min(batch_start + DERIVATION_BATCH_SIZE, tx_cache_data.size());
+       THROW_WALLET_EXCEPTION_IF(batch_end < batch_start, error::wallet_internal_error, "Derivation batch end overflow");
+-      tpool.submit(&waiter, [&gender, &tx_cache_data, batch_start, batch_end]() {
++      tpool.submit(&derivation_waiter, [&gender, &tx_cache_data, batch_start, batch_end]() {
+         for (size_t i = batch_start; i < batch_end; ++i)
+         {
+           auto &slot = tx_cache_data[i];
+@@ -4168,7 +4169,7 @@ void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cry
+         }
+       }, true);
+     }
+-    THROW_WALLET_EXCEPTION_IF(!waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
++    THROW_WALLET_EXCEPTION_IF(!derivation_waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
+   }
+   auto t_gender1 = std::chrono::steady_clock::now();
+   const double derivation_ms = std::chrono::duration<double, std::milli>(
+@@ -4285,7 +4286,7 @@ void wallet2::process_parsed_blocks(uint64_t start_height, const std::vector<cry
+     }
+     THROW_WALLET_EXCEPTION_IF(num_batch_txes != geniods.size(), error::wallet_internal_error, "txes batched for thread pool did not reach expected value");
+   }
+-  THROW_WALLET_EXCEPTION_IF(!waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
++  THROW_WALLET_EXCEPTION_IF(!output_waiter.wait(), error::wallet_internal_error, "Exception in thread pool");
+   auto t_geniod1 = std::chrono::steady_clock::now();
+   const double output_scan_ms = std::chrono::duration<double, std::milli>(
+     t_geniod1 - t_geniod0).count();
+@@ -4928,19 +4929,11 @@ void wallet2::remove_obsolete_pool_txs(const std::unordered_set<crypto::hash> &t
+ // Code that is common to 'update_pool_state_by_pool_query' and 'update_pool_state_from_pool_data':
+ // Check wether a tx in the pool is worthy of processing because we did not see it
+ // yet or because it is "interesting" out of special circumstances
+-bool wallet2::accept_pool_tx_for_processing(const crypto::hash &txid, const std::unordered_set<crypto::hash> &confirmed_payment_txids)
++bool wallet2::accept_pool_tx_for_processing(const crypto::hash &txid, const std::unordered_set<crypto::hash> &confirmed_payment_txids, const std::unordered_set<crypto::hash> &payments_tx_hashes)
+ {
+   if (confirmed_spent_state::is_confirmed(txid, m_confirmed_txs, confirmed_payment_txids, m_blockchain.size()))
+     return false;
+-  bool txid_found_in_up = false;
+-  for (const auto &up: m_unconfirmed_payments)
+-  {
+-    if (up.second.m_pd.m_tx_hash == txid)
+-    {
+-      txid_found_in_up = true;
+-      break;
+-    }
+-  }
++  const bool txid_found_in_up = payments_tx_hashes.count(txid) > 0;
+   if (m_scanned_pool_txs[0].find(txid) != m_scanned_pool_txs[0].end() || m_scanned_pool_txs[1].find(txid) != m_scanned_pool_txs[1].end())
+   {
+     // if it's for us, we want to keep track of whether we saw a double spend, so don't bail out
+@@ -5182,7 +5175,7 @@ void wallet2::update_pool_state_by_pool_query(std::vector<std::tuple<cryptonote:
+   txids.reserve(res.tx_hashes.size());
+   for (const auto &txid: res.tx_hashes)
+   {
+-    if (accept_pool_tx_for_processing(txid, confirmed_payment_txids))
++    if (accept_pool_tx_for_processing(txid, confirmed_payment_txids, payments_tx_hashes))
+       txids.push_back(txid);
+   }
+
+@@ -5257,7 +5250,7 @@ void wallet2::update_pool_state_from_pool_data(bool incremental, const std::vect
+     payments_tx_hashes.insert(p.second.m_pd.m_tx_hash);
+   for (const auto &pool_tx: added_pool_txs)
+   {
+-    if (accept_pool_tx_for_processing(std::get<1>(pool_tx), confirmed_payment_txids))
++    if (accept_pool_tx_for_processing(std::get<1>(pool_tx), confirmed_payment_txids, payments_tx_hashes))
+     {
+       process_txs.push_back(pool_tx);
+     }
+@@ -5310,8 +5303,10 @@ bool wallet2::fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height,
+   auto t_fr0 = std::chrono::steady_clock::now();
+   size_t fr_rounds = 0;
+
+-  while(m_run.load(std::memory_order_relaxed) && current_index < stop_height)
++  while(refresh_running() && current_index < stop_height)
+   {
++    if (max_pulls > 0 && num_pulls++ >= max_pulls)
++      return false; // pull budget reached, caller may resume on a later call
+     ++fr_rounds;
+     // First round: sequential pull_hashes with short_chain_history to get daemon to tell us
+     // where to start (first_known_height). Subsequent rounds: we know the daemon's tip layout,
+@@ -5329,7 +5324,7 @@ bool wallet2::fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height,
+       MWARNING("PERF fast_refresh CORRUPTION DETECTED: daemon returned blocks_start_height="
+         << blocks_start_height << " but m_blockchain.size=" << m_blockchain.size()
+         << " - aborting fast_refresh to avoid creating a gap in m_blockchain");
+-      return;
++      return false;
+     }
+     current_index = blocks_start_height;
+     if (hashes.size() + current_index < stop_height) {
+@@ -5373,12 +5368,15 @@ bool wallet2::fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height,
+       // Must match the daemon's max batch size for empty-block_ids GetHashes.
+       // Server returns up to 100k hashes (3.2MB) per DIRECT-BULK request.
+       const size_t HASH_BATCH = 100000;
+-      while (m_run.load(std::memory_order_relaxed) && current_index < stop_height)
++      while (refresh_running() && current_index < stop_height)
+       {
+         const uint64_t remaining = stop_height - current_index;
+         const size_t batches_needed = (size_t)((remaining + HASH_BATCH - 1) / HASH_BATCH);
+-        const size_t n_par = std::min(m_pull_clients.size(), batches_needed);
++        size_t n_par = std::min(m_pull_clients.size(), batches_needed);
++        if (max_pulls > 0)
++          n_par = std::min<uint64_t>(n_par, max_pulls - num_pulls);
+         if (n_par <= 1) break; // not worth parallelising
++        num_pulls += n_par;
+
+         struct HashBatch {
+           std::vector<crypto::hash> hashes;
+@@ -5461,6 +5459,7 @@ bool wallet2::fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height,
+   MWARNING("PERF fast_refresh DONE rounds=" << fr_rounds << " current_index=" << current_index
+     << " stop_height=" << stop_height
+     << " total_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(t_fr1 - t_fr0).count());
++  return true;
+ }
+
+
+@@ -5633,7 +5632,7 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
+   bool first = true, last = false;
+   size_t iter_count = 0;
+   auto t_refresh_start = std::chrono::steady_clock::now();
+-  while(m_run.load(std::memory_order_relaxed) && blocks_fetched < max_blocks)
++  while(refresh_running() && blocks_fetched < max_blocks)
+   {
+     ++iter_count;
+     auto t_iter0 = std::chrono::steady_clock::now();
+@@ -5688,6 +5687,7 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
+         }
+         catch (const tools::error::out_of_hashchain_bounds_error&)
+         {
++          waiter.wait();
+           MWARNING("PERF HASHCHAIN_BOUNDS recovery: blocks_start_height=" << blocks_start_height
+             << " m_blockchain.size=" << m_blockchain.size()
+             << " m_blockchain.offset=" << m_blockchain.offset());
+@@ -5741,6 +5741,7 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
+         }
+         catch (const std::exception &e)
+         {
++          waiter.wait();
+           const std::string msg = e.what();
+           // Chain-split recovery: daemon's block at our recorded height has a
+           // different hash than what m_blockchain stored. Happens when the
+@@ -5760,17 +5761,7 @@ void wallet2::refresh(bool trusted_daemon, uint64_t start_height, uint64_t & blo
+               << "m_blockchain.size=" << m_blockchain.size()
+               << " msg='" << msg << "'");
+
+-            // CRITICAL: join the async pull-task FIRST. worker threads in
+-            // pull_and_parse_next_blocks are still referencing `blocks` and
+-            // `parsed_blocks` at this point; clearing under their feet is a
+-            // use-after-free and crashes in tx deserialization (seen: SIGSEGV
+-            // in cryptonote::transaction_prefix::member_do_serialize).
+-            // waiter.wait() blocks until all submitted tasks return — the
+-            // tasks themselves may throw (same split error), which is fine;
+-            // we ignore their result here because we're throwing away the
+-            // buffers anyway.
+-            try { (void)waiter.wait(); } catch (...) {}
+-
++            // The pull task has already joined before either recovery path resets buffers.
+             cryptonote::block genesis;
+             generate_genesis(genesis);
+             m_blockchain.clear();
+diff --git a/src/wallet/wallet2.h b/src/wallet/wallet2.h
+index 27f0b4a..c22e0b5 100644
+--- a/src/wallet/wallet2.h
++++ b/src/wallet/wallet2.h
+@@ -1949,6 +1949,7 @@ private:
+     bool load_keys_buf(const std::string& keys_buf, const epee::wipeable_string& password);
+     bool load_keys_buf(const std::string& keys_buf, const epee::wipeable_string& password, boost::optional<crypto::chacha_key>& keys_to_encrypt);
+     void load_wallet_cache(const bool use_fs, const std::string& cache_buf = "");
++    void trim_transfer_maps(size_t num_transfers);
+     void process_new_transaction(const crypto::hash &txid, const cryptonote::transaction& tx, const std::vector<uint64_t> &o_indices, uint64_t height, uint8_t block_version, uint64_t ts, bool miner_tx, bool pool, bool double_spend_seen, const tx_cache_data &tx_cache_data, std::map<std::pair<uint64_t, uint64_t>, size_t> *output_tracker_cache = NULL, bool ignore_callbacks = false, const std::unordered_set<crypto::hash> *confirmed_pool_payment_txids = nullptr);
+     bool should_skip_block(const cryptonote::block &b, uint64_t height) const;
+     void process_new_blockchain_entry(const cryptonote::block& b, const cryptonote::block_complete_entry& bche, const parsed_block &parsed_block, const crypto::hash& bl_id, uint64_t height, const std::vector<tx_cache_data> &tx_cache_data, size_t tx_cache_data_offset, std::map<std::pair<uint64_t, uint64_t>, size_t> *output_tracker_cache = NULL);
+@@ -1981,10 +1982,11 @@ private:
+     bool pull_blocks_extra(epee::net_utils::http::abstract_http_client &client, uint64_t start_height, uint64_t max_block_count, std::vector<cryptonote::block_complete_entry> &blocks, std::vector<cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::block_output_indices> &o_indices);
+     void pull_hashes(uint64_t start_height, uint64_t& blocks_start_height, const std::list<crypto::hash> &short_chain_history, std::vector<crypto::hash> &hashes);
+     bool pull_hashes_extra(epee::net_utils::http::abstract_http_client &client, uint64_t start_height, std::vector<crypto::hash> &hashes, uint64_t &resp_start_height);
+-    void fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, bool force = false);
++    bool fast_refresh(uint64_t stop_height, uint64_t &blocks_start_height, std::list<crypto::hash> &short_chain_history, bool force = false, uint64_t max_pulls = 0);
++    bool refresh_running() const { return m_run.load(std::memory_order_relaxed) && !m_stopped.load(std::memory_order_relaxed); }
+     void pull_and_parse_next_blocks(bool first, bool try_incremental, uint64_t start_height, uint64_t &blocks_start_height, uint64_t prev_blocks_start_height, std::list<crypto::hash> &short_chain_history, const std::vector<cryptonote::block_complete_entry> &prev_blocks, const std::vector<parsed_block> &prev_parsed_blocks, std::vector<cryptonote::block_complete_entry> &blocks, std::vector<parsed_block> &parsed_blocks, bool &last, bool &error, std::exception_ptr &exception);
+     void process_parsed_blocks(uint64_t start_height, const std::vector<cryptonote::block_complete_entry> &blocks, const std::vector<parsed_block> &parsed_blocks, uint64_t& blocks_added, std::map<std::pair<uint64_t, uint64_t>, size_t> *output_tracker_cache = NULL, size_t block_offset = 0);
+-    bool accept_pool_tx_for_processing(const crypto::hash &txid, const std::unordered_set<crypto::hash> &confirmed_payment_txids);
++    bool accept_pool_tx_for_processing(const crypto::hash &txid, const std::unordered_set<crypto::hash> &confirmed_payment_txids, const std::unordered_set<crypto::hash> &payments_tx_hashes);
+     void repair_confirmed_spent_state();
+     void process_unconfirmed_transfer(bool incremental, const crypto::hash &txid, wallet2::unconfirmed_transfer_details &tx_details, bool seen_in_pool, std::chrono::system_clock::time_point now, bool refreshed);
+     void process_pool_info_extent(const cryptonote::COMMAND_RPC_GET_BLOCKS_FAST::response &res, std::vector<std::tuple<cryptonote::transaction, crypto::hash, bool>> &process_txs, bool refreshed);

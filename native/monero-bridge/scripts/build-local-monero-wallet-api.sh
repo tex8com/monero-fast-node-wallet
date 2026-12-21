@@ -195,7 +195,7 @@ if [[ -n "${MONERO_GRPC_PKG_CONFIG_PATH:-}" ]]; then
     "PKG_CONFIG_PATH="
   )
 fi
-env "${cmake_env[@]}" cmake "${cmake_cache_reset_args[@]}" \
+env ${cmake_env[@]+"${cmake_env[@]}"} cmake ${cmake_cache_reset_args[@]+"${cmake_cache_reset_args[@]}"} \
   -S "${monero_source_dir}" -B "${monero_build_dir}" -G Ninja "${cmake_args[@]}"
 
 cmake --build "${monero_build_dir}" --target wallet_api -j "${jobs}"
