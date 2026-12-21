@@ -25,7 +25,8 @@ use tokio_util::sync::PollSender;
 use tower::Service;
 
 use cuprate_consensus_rules::{
-    blocks::ContextToVerifyBlock, current_unix_timestamp, ConsensusError, HardFork,
+    blocks::{ContextToVerifyBlock, PENALTY_FREE_ZONE_5},
+    current_unix_timestamp, ConsensusError, HardFork,
 };
 
 pub mod difficulty;
@@ -127,8 +128,8 @@ pub struct BlockchainContext {
     pub context_to_verify_block: ContextToVerifyBlock,
     /// The median long term block weight.
     median_long_term_weight: usize,
-    /// The top blocks timestamp (will be [`None`] if the top block is the genesis).
-    top_block_timestamp: Option<u64>,
+    /// The maximum timestamp in the same window as the median block timestamp.
+    max_block_timestamp: Option<u64>,
 }
 
 impl std::ops::Deref for BlockchainContext {
@@ -139,6 +140,11 @@ impl std::ops::Deref for BlockchainContext {
 }
 
 impl BlockchainContext {
+    /// Returns the long-term effective median block weight used for relay-fee calculations.
+    pub fn long_term_effective_median_weight(&self) -> usize {
+        self.median_long_term_weight.max(PENALTY_FREE_ZONE_5)
+    }
+
     /// Returns the timestamp the should be used when checking locked outputs.
     ///
     /// ref: <https://cuprate.github.io/monero-book/consensus_rules/transactions/unlock_time.html#getting-the-current-time>
@@ -148,17 +154,15 @@ impl BlockchainContext {
             return current_unix_timestamp();
         }
 
-        let Some(median) = self.median_block_timestamp else {
+        let (Some(median), Some(max)) = (self.median_block_timestamp, self.max_block_timestamp)
+        else {
             return current_unix_timestamp();
         };
 
         let block_time = self.current_hf.block_time().as_secs();
         let adjusted_median = median + (BLOCKCHAIN_TIMESTAMP_CHECK_WINDOW + 1) * block_time / 2;
 
-        // This is safe as we just checked if the median was None and this will only be none for genesis and the first block.
-        let adjusted_top_block = self.top_block_timestamp.unwrap() + block_time;
-
-        min(adjusted_median, adjusted_top_block)
+        min(adjusted_median, max + block_time)
     }
 
     /// Returns the next blocks long term weight from its block weight.

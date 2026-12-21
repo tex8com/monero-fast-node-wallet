@@ -235,7 +235,7 @@ impl EpeeObjectBuilder<Distribution> for __DistributionEpeeBuilder {
             ($($field:ident),*) => {
                 match name {
                     $(
-                        stringify!($field) => { self.$field = Some(read_epee_value(r)?); },
+                        stringify!($field) => { self.$field = Some(read_epee_value(r, Default::default())?); },
                     )*
                     _ => return Ok(false),
                 }
