@@ -20,6 +20,11 @@ const created = new Date(
 
 const cargoManifests = [
   'wallets/desktop/src-tauri/Cargo.toml',
+  'node/mfn-monero-fast-node/Cargo.toml',
+  'native/scanpack-format/Cargo.toml',
+  'native/product-core/Cargo.toml',
+  'native/fast-wallet-protocol/Cargo.toml',
+  'native/mfw-recipient-protocol/Cargo.toml',
   'backend/enthusiast-discovery/Cargo.toml',
   'backend/fast-wallet-relay/Cargo.toml',
   'backend/fast-wallet-worker/Cargo.toml',
@@ -47,7 +52,10 @@ for (const manifest of cargoManifests) {
     ),
   );
   for (const pkg of metadata.packages) {
-    const key = `cargo:${pkg.name}@${pkg.version}`;
+    // A reviewed local adapter and its registry counterpart can share a
+    // name and version across the wallet and node dependency graphs.
+    const origin = pkg.source === null ? 'local' : pkg.source.split('+', 1)[0];
+    const key = `cargo:${pkg.name}@${pkg.version}:${origin}`;
     packages.set(key, {
       SPDXID: `SPDXRef-${safeId(key)}`,
       name: pkg.name,
