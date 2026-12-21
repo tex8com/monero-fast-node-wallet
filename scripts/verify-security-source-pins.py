@@ -52,6 +52,10 @@ SERVER_TOR = {"tor-llcrypto", "tor-key-forge", "tor-keymgr"}
 PRODUCT_ROOTS = {
     "node/mfn-monero-fast-node": CRYPTO_PATCHES | {(name, "0.44.0") for name in SERVER_TOR | {"tor-dirmgr"}},
     "backend/mfw-claim-relay": CRYPTO_PATCHES,
+    "backend/fast-wallet-directory": CRYPTO_PATCHES,
+    "backend/fast-wallet-relay": CRYPTO_PATCHES,
+    "backend/mfw-private-directory": {("elliptic-curve", "0.13.8")},
+    "backend/mfw-vanity-service": CRYPTO_PATCHES,
     "backend/notification-registration-adapter": CRYPTO_PATCHES,
     "backend/notification-gateway": CRYPTO_PATCHES,
     "backend/fast-wallet-worker": CRYPTO_PATCHES,
@@ -218,7 +222,7 @@ def manifest_patch_paths(path):
     return patches
 
 
-SQLITE_ROOTS = ("node/mfn-monero-fast-node", "backend/mfw-claim-relay")
+SQLITE_ROOTS = ("node/mfn-monero-fast-node", "backend/mfw-claim-relay", "backend/mfw-vanity-service")
 SQLITE_PINS = {
     "rusqlite": ("0.41.1", "da9bba6f3506135e120a6586df05be18b48d18896600646a4bec8f993d91a594"),
     "libsqlite3-sys": ("0.39.1", "14a5f01b87b92705d07b433c06f96cbc764637d81a0bffb5734ce17cf0f9a2b3"),
@@ -235,6 +239,13 @@ def verify_product_locks(repo):
         require(lock.is_file() and manifest.is_file() and not lock.is_symlink() and not manifest.is_symlink(),
                 "missing or symlinked product dependency input: " + relative)
         packages = lock_packages(lock)
+        # RUSTSEC-2026-0620. Keep all v5 consumers on the fixed release.
+        # The independent advisory gate still reports remaining v4 consumers.
+        dalek5 = dict(name="curve25519-dalek", version="5.1.0", source=REGISTRY,
+                      checksum="94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f")
+        require([p for p in packages if p["name"] == "curve25519-dalek"
+                 and p["version"].startswith("5.")] == [dalek5],
+                "unexpected Dalek 5 dependency in " + relative)
         # MFN runs the separate server-side RSA policy in check-cuprate-security-exception.sh.
         if relative != "node/mfn-monero-fast-node":
             require(not any(p["name"] == "rsa" for p in packages), "RustCrypto RSA returned in " + relative)

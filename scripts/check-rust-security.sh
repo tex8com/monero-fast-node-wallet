@@ -9,10 +9,21 @@ if [[ "$(cargo audit --version)" != "cargo-audit-audit 0.22.2" ]]; then
   exit 2
 fi
 
+# RUSTSEC-2026-0620 documents stable rustc for registry 4.1.3.
+# Do not treat this build requirement as an audit exception.
+if ! rustc --version | grep -Eq '^rustc 1\.97\.0 '; then
+  echo "Use the repository-pinned stable Rust 1.97.0 toolchain for release checks." >&2
+  exit 2
+fi
+
 clean_lockfiles=(
   "${repo_root}/backend/enthusiast-discovery/Cargo.lock"
   "${repo_root}/backend/monero-news/Cargo.lock"
   "${repo_root}/backend/mfw-claim-relay/Cargo.lock"
+  "${repo_root}/backend/fast-wallet-directory/Cargo.lock"
+  "${repo_root}/backend/fast-wallet-relay/Cargo.lock"
+  "${repo_root}/backend/mfw-private-directory/Cargo.lock"
+  "${repo_root}/backend/mfw-vanity-service/Cargo.lock"
   "${repo_root}/backend/notification-gateway/Cargo.lock"
   "${repo_root}/backend/notification-registration-adapter/Cargo.lock"
   "${repo_root}/backend/fast-wallet-worker/scanner-core/Cargo.lock"

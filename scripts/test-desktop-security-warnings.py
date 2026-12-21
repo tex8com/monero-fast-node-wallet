@@ -160,6 +160,12 @@ sys.exit(int(os.environ.get('FAKE_AUDIT_EXIT', '0')))
         self.change("third_party/tor-llcrypto-0.47.0/src/pk/rsa.rs")
         self.run_gate(False)
 
+    def test_dalek_five_downgrade_fails(self):
+        self.change("backend/fast-wallet-relay/Cargo.lock",
+                    'name = "curve25519-dalek"\nversion = "5.1.0"',
+                    'name = "curve25519-dalek"\nversion = "5.0.0"')
+        self.run_gate(False)
+
     def test_node_rsa_adapter_tampering_fails(self):
         self.change("third_party/tor-llcrypto-0.44.0/src/pk/rsa.rs")
         self.run_gate(False)
