@@ -15,6 +15,9 @@ clean_lockfiles=(
   "${repo_root}/backend/notification-gateway/Cargo.lock"
   "${repo_root}/backend/notification-registration-adapter/Cargo.lock"
   "${repo_root}/backend/fast-wallet-worker/scanner-core/Cargo.lock"
+  "${repo_root}/backend/fast-wallet-worker/Cargo.lock"
+  "${repo_root}/native/scanpack-format/Cargo.lock"
+  "${repo_root}/native/product-core/Cargo.lock"
 )
 
 audit_output="$(mktemp)"
@@ -32,12 +35,16 @@ run_clean_audit() {
   fi
 }
 
-run_clean_audit --no-yanked --file "${clean_lockfiles[0]}" --deny warnings
+# Collect all failures on the same advisory snapshot. Never turn partial
+# coverage or an unsuccessful database refresh into a passing release gate.
+failed=0
+run_clean_audit --no-yanked --file "${clean_lockfiles[0]}" --deny warnings || failed=1
 for lockfile in "${clean_lockfiles[@]:1}"; do
-  run_clean_audit --no-fetch --no-yanked --file "${lockfile}" --deny warnings
+  run_clean_audit --no-fetch --no-yanked --file "${lockfile}" --deny warnings || failed=1
 done
 
-CARGO_AUDIT_NO_FETCH=1 "${script_dir}/check-desktop-security-warnings.sh"
-CARGO_AUDIT_NO_FETCH=1 "${script_dir}/check-cuprate-security-exception.sh"
+CARGO_AUDIT_NO_FETCH=1 "${script_dir}/check-desktop-security-warnings.sh" || failed=1
+CARGO_AUDIT_NO_FETCH=1 "${script_dir}/check-cuprate-security-exception.sh" || failed=1
+if ((failed)); then exit 1; fi
 
 echo "All Rust lockfile security policies passed."

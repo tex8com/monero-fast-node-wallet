@@ -138,6 +138,8 @@ jobs:
             manifest: backend/notification-registration-adapter/Cargo.toml
           - name: mfw-claim-relay
             manifest: backend/mfw-claim-relay/Cargo.toml
+          - name: scanpack-format
+            manifest: native/scanpack-format/Cargo.toml
           - name: fast-wallet-scanner-core
             manifest: backend/fast-wallet-worker/scanner-core/Cargo.toml
     steps:
@@ -185,6 +187,10 @@ jobs:
       - name: Install protobuf compiler
         run: sudo apt-get update && sudo apt-get install -y protobuf-compiler
       - run: cargo check --locked -p cuprated
+      - run: python3 -B scripts/test-get-version-height.py
+      - run: cargo test --locked -p cuprated scanpack_writer::tests
+        env:
+          CARGO_PROFILE_TEST_DEBUG: "0"
 
   android-build-integrity:
     name: Android locked and verified compile
