@@ -56,3 +56,10 @@ python3 -B tools/mfn-storage/test-loopback.py --daemon /path/to/cuprated --decod
 ```
 
 This runs a new temporary daemon for each network with outbound traffic confined to loopback by macOS sandbox-exec. It checks the restricted RPC handshake and aliases, compares the genesis hash from JSON-RPC and get_info, and decodes both gRPC streams with the wallet decoder. It requires the system curl with HTTP/2 support. It covers genesis only. It does not establish full-chain compatibility or exercise signing.
+
+Pass `--public-history` to additionally query xmr.tex8.com on ports 18089 and 18091.
+For Mainnet heights 3000001 and 3000002, the decoder checks the block bytes
+against JSON-RPC, recomputes the block and transaction hashes and checks the
+output index counts. Every stream also has a negative test with a truncated
+frame. Both protocols use the same server. This is an interoperability test,
+not independent chain validation.

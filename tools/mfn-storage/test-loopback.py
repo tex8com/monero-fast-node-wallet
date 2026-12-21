@@ -20,16 +20,17 @@ def local_ports():
         return a.getsockname()[1], b.getsockname()[1]
 
 
-def check_stream(root, port, decoder, method, request):
-    # One uncompressed gRPC frame. Ask for genesis through height 1, capped at tip.
+def check_stream(root, port, decoder, method, request, *, host="127.0.0.1", height=0):
+    # One uncompressed gRPC frame. Expect one block for the requested height.
     frame = bytes(1) + len(request).to_bytes(4, "big") + request
     headers = root / "headers"
     chunk = root / "chunk"
     result = subprocess.run([
-        "/usr/bin/curl", "-q", "-fsS", "--noproxy", "*", "--max-time", "15",
+        "/usr/bin/curl", "-q", "-fsS", "--noproxy", "*", "--max-time", "25",
+        "--max-filesize", "12582912",
         "--http2-prior-knowledge", "-H", "content-type: application/grpc",
         "-H", "te: trailers", "-D", headers, "--data-binary", "@-",
-        f"http://127.0.0.1:{port}/cuprate.stream.v1.BlockStream/{method}",
+        f"http://{host}:{port}/cuprate.stream.v1.BlockStream/{method}",
     ], input=frame, stdout=subprocess.PIPE, check=True)
     data = result.stdout
     if "grpc-status: 0" not in headers.read_text().splitlines():
@@ -37,7 +38,38 @@ def check_stream(root, port, decoder, method, request):
     if len(data) <= 5 or data[0] or len(data) != int.from_bytes(data[1:5], "big") + 5:
         raise ValueError("Expected exactly one uncompressed gRPC response")
     chunk.write_bytes(data[5:])
-    subprocess.run([decoder, root / "ref", chunk], check=True, timeout=15)
+    command = [decoder, root / "ref", chunk, str(height)]
+    subprocess.run(command, check=True, timeout=15)
+    chunk.write_bytes(data[5:-1])
+    if subprocess.run(command, timeout=15).returncode != 3:
+        raise ValueError("Decoder did not reject a truncated chunk")
+
+
+def varint(number):
+    if number < 128:
+        return bytes([number])
+    return bytes([128 | (number % 128)]) + varint(number // 128)
+
+
+def public_history(root, decoder):
+    # Opt-in read-only checks. The adjacent blocks have seven and zero non-miner transactions.
+    host = "xmr.tex8.com"
+    for height, count in ((3000001, 7), (3000002, 0)):
+        body = dict(jsonrpc="2.0", id="0", method="get_block", params={"height": height})
+        result = subprocess.run([
+            "/usr/bin/curl", "-qfsS", "--noproxy", "*", "--max-time", "25",
+            "--max-filesize", "12582912", "-H", "Content-Type: application/json",
+            "--data-binary", "@-", f"http://{host}:18089/json_rpc",
+        ], input=json.dumps(body).encode(), stdout=subprocess.PIPE, check=True)
+        block = json.loads(result.stdout)["result"]
+        if block["block_header"]["height"] != height or len(block.get("tx_hashes") or []) != count:
+            raise ValueError("Unexpected historical block")
+        block_hash = bytes.fromhex(block["block_header"]["hash"])
+        (root / "ref").write_bytes(block_hash + bytes(32) + bytes.fromhex(block["blob"]))
+        body = bytes([8]) + varint(height) + bytes([16]) + varint(height)
+        check_stream(root, 18091, decoder, "StreamBlocks", body, host=host, height=height)
+        check_stream(root, 18091, decoder, "StreamBlockLane", body + bytes([64, 16, 80, 1]),
+                     host=host, height=height)
 
 
 def exercise(network, daemon, decoder, root):
@@ -120,7 +152,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--daemon", type=Path, required=True)
     parser.add_argument("--decoder", type=Path, required=True)
+    parser.add_argument("--public-history", action="store_true",
+                        help="Also compare two public Mainnet blocks on xmr.tex8.com")
     args = parser.parse_args()
     for net in ("stagenet", "testnet", "mainnet"):
         with tempfile.TemporaryDirectory() as directory:
             exercise(net, args.daemon.resolve(), args.decoder.resolve(), Path(directory))
+    if args.public_history:
+        with tempfile.TemporaryDirectory() as directory:
+            public_history(Path(directory), args.decoder.resolve())
