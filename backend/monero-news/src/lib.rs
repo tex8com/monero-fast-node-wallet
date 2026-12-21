@@ -14,7 +14,6 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -22,6 +21,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 use tokio::sync::{Mutex, RwLock};
 
 pub use ads::AdConfig;
@@ -420,7 +420,9 @@ async fn market_chart(
     Ok(Json(MarketChartResponse {
         timeframe,
         points,
-        as_of: Utc::now().to_rfc3339(),
+        as_of: OffsetDateTime::now_utc()
+            .format(&Rfc3339)
+            .map_err(|_| ApiError::Unavailable)?,
     }))
 }
 
@@ -471,7 +473,7 @@ fn market_quote_value(price: f64, change_24h: f64) -> Option<MarketQuote> {
     Some(MarketQuote {
         price,
         change_24h,
-        as_of: Utc::now().to_rfc3339(),
+        as_of: OffsetDateTime::now_utc().format(&Rfc3339).ok()?,
     })
 }
 

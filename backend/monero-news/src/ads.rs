@@ -9,7 +9,6 @@ use axum::{
     Json,
 };
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
-use chrono::{DateTime, Duration as ChronoDuration, SecondsFormat, Utc};
 use ed25519_dalek::{Signer, SigningKey};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
@@ -21,6 +20,9 @@ use std::{
     time::{Duration, Instant},
 };
 use subtle::ConstantTimeEq;
+use time::{
+    format_description::well_known::Rfc3339, Duration as TimeSpan, OffsetDateTime, UtcOffset,
+};
 use url::Url;
 use uuid::Uuid;
 
@@ -417,7 +419,7 @@ impl AdBackend {
     }
 
     fn create(&self, input: CreateAdCampaign) -> Result<AdCampaign, AdApiError> {
-        let now = timestamp(Utc::now());
+        let now = timestamp(OffsetDateTime::now_utc());
         let campaign = AdCampaign {
             campaign_id: Uuid::new_v4().to_string(),
             content_revision: 1,
@@ -466,7 +468,7 @@ impl AdBackend {
 
     fn approve(&self, campaign_id: &str, input: ApproveCampaign) -> Result<AdCampaign, AdApiError> {
         validate_uuid(campaign_id)?;
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         let mut database = self.connection()?;
         let transaction = database.transaction().map_err(|_| AdApiError::Internal)?;
         let mut campaign =
@@ -514,7 +516,7 @@ impl AdBackend {
         input: WithdrawCampaign,
     ) -> Result<AdCampaign, AdApiError> {
         validate_uuid(campaign_id)?;
-        let now = timestamp(Utc::now());
+        let now = timestamp(OffsetDateTime::now_utc());
         let mut database = self.connection()?;
         let transaction = database.transaction().map_err(|_| AdApiError::Internal)?;
         let mut campaign =
@@ -583,13 +585,13 @@ impl AdBackend {
             .filter(|cached| {
                 cached.cached_at.elapsed() < CATALOG_CACHE_FOR
                     && parse_timestamp(&cached.response.catalog.expires_at)
-                        .is_ok_and(|expires_at| expires_at > Utc::now())
+                        .is_ok_and(|expires_at| expires_at > OffsetDateTime::now_utc())
             })
             .map(|cached| cached.response.clone())
         {
             return Ok(response);
         }
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         let now_text = timestamp(now);
         let database = self.connection()?;
         let generation = generation(&database)?;
@@ -602,7 +604,7 @@ impl AdBackend {
             .collect::<Vec<_>>();
         jurisdiction_review_ids.sort();
         jurisdiction_review_ids.dedup();
-        let default_expiry = now + ChronoDuration::minutes(CATALOG_VALIDITY_MINUTES);
+        let default_expiry = now + TimeSpan::minutes(CATALOG_VALIDITY_MINUTES);
         let expires_at = next_transition
             .filter(|transition| *transition < default_expiry)
             .unwrap_or(default_expiry);
@@ -643,8 +645,8 @@ impl AdBackend {
         database: &Connection,
         country: &str,
         placement: AdPlacement,
-        now: DateTime<Utc>,
-    ) -> Result<(Vec<AdCampaign>, Option<DateTime<Utc>>), AdApiError> {
+        now: OffsetDateTime,
+    ) -> Result<(Vec<AdCampaign>, Option<OffsetDateTime>), AdApiError> {
         let mut statement = database
             .prepare(
                 "SELECT campaign_id, content_revision, advertiser_id,
@@ -691,7 +693,7 @@ impl AdBackend {
             if let Some(transition) = transition {
                 next_transition = Some(
                     next_transition
-                        .map(|current: DateTime<Utc>| current.min(transition))
+                        .map(|current: OffsetDateTime| current.min(transition))
                         .unwrap_or(transition),
                 );
             }
@@ -732,7 +734,11 @@ async fn catalog_response(
 ) -> Result<(HeaderMap, Json<SignedAdCatalog>), AdApiError> {
     let catalog = state.ads.catalog(country, placement).await?;
     let max_age = parse_timestamp(&catalog.catalog.expires_at)
-        .map(|expires_at| (expires_at - Utc::now()).num_seconds().clamp(0, 30))
+        .map(|expires_at| {
+            (expires_at - OffsetDateTime::now_utc())
+                .whole_seconds()
+                .clamp(0, 30)
+        })
         .unwrap_or(0);
     let mut headers = HeaderMap::new();
     headers.insert(
@@ -1004,7 +1010,7 @@ fn validate_campaign(input: &CreateAdCampaign) -> Result<(), AdApiError> {
     if starts_at >= ends_at {
         return Err(AdApiError::InvalidSchedule);
     }
-    if ends_at - starts_at > ChronoDuration::days(MAX_CAMPAIGN_DURATION_DAYS) {
+    if ends_at - starts_at > TimeSpan::days(MAX_CAMPAIGN_DURATION_DAYS) {
         return Err(AdApiError::CampaignTooLong);
     }
     if input.eligible_categories.is_empty() || input.eligible_categories.len() > MAX_CATEGORIES {
@@ -1141,14 +1147,25 @@ fn normalise_timestamp(value: &str) -> Result<String, AdApiError> {
     parse_timestamp(value).map(timestamp)
 }
 
-fn parse_timestamp(value: &str) -> Result<DateTime<Utc>, AdApiError> {
-    DateTime::parse_from_rfc3339(value)
-        .map(|value| value.with_timezone(&Utc))
-        .map_err(|_| AdApiError::InvalidSchedule)
+fn parse_timestamp(value: &str) -> Result<OffsetDateTime, AdApiError> {
+    OffsetDateTime::parse(value, &Rfc3339)
+        .ok()
+        .and_then(|parsed| parsed.checked_to_offset(UtcOffset::UTC))
+        .filter(|utc| (0..=9999).contains(&utc.year()))
+        .ok_or(AdApiError::InvalidSchedule)
 }
 
-fn timestamp(value: DateTime<Utc>) -> String {
-    value.to_rfc3339_opts(SecondsFormat::Secs, true)
+fn timestamp(value: OffsetDateTime) -> String {
+    // The signed catalog and SQLite sort order require UTC whole seconds.
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        value.year(),
+        value.month() as u8,
+        value.day(),
+        value.hour(),
+        value.minute(),
+        value.second()
+    )
 }
 
 fn ad_kind_text(value: AdKind) -> &'static str {
@@ -1290,6 +1307,16 @@ mod tests {
     const ADMIN_TOKEN: &str = "local-test-admin-token-32-bytes-minimum";
     const SIGNING_KEY: [u8; 32] = [17; 32];
 
+    #[test]
+    fn schedules_are_normalised_to_utc_whole_seconds() {
+        assert_eq!(
+            normalise_timestamp("2026-01-01T01:15:00.999+02:00").unwrap(),
+            "2025-12-31T23:15:00Z"
+        );
+        assert!(normalise_timestamp("2026-02-30T00:00:00Z").is_err());
+        assert!(normalise_timestamp("2026-01-01T00:00:00").is_err());
+    }
+
     fn advertising_embedding() -> Vec<f32> {
         let mut embedding = vec![0.0; ADVERTISING_EMBEDDING_DIMENSIONS];
         embedding[0] = 1.0;
@@ -1345,8 +1372,8 @@ mod tests {
             body: "Learn about a reviewed hardware wallet product.".to_owned(),
             destination_url: "https://example.com/hardware".to_owned(),
             media_url: Some("https://cdn.tex8.com/ads/hardware.webp".to_owned()),
-            starts_at: timestamp(Utc::now() - ChronoDuration::minutes(1)),
-            ends_at: timestamp(Utc::now() + ChronoDuration::days(7)),
+            starts_at: timestamp(OffsetDateTime::now_utc() - TimeSpan::minutes(1)),
+            ends_at: timestamp(OffsetDateTime::now_utc() + TimeSpan::days(7)),
             eligible_categories: vec!["hardware".to_owned(), "privacy".to_owned()],
             eligible_regions: vec!["US".to_owned(), "DE".to_owned()],
             placement_weight: 50,
@@ -1604,7 +1631,7 @@ mod tests {
         assert_eq!(body["error"], "prohibited_ad_kind");
 
         let mut too_long = valid_campaign();
-        too_long.ends_at = timestamp(Utc::now() + ChronoDuration::days(31));
+        too_long.ends_at = timestamp(OffsetDateTime::now_utc() + TimeSpan::days(31));
         let (status, body) = request(
             &backend.app,
             Method::POST,
@@ -1662,10 +1689,10 @@ mod tests {
         let active = create_campaign(&backend.app, &valid_campaign()).await;
         approve_campaign(&backend.app, &active.campaign_id).await;
 
-        let future_starts_at = Utc::now() + ChronoDuration::hours(2);
+        let future_starts_at = OffsetDateTime::now_utc() + TimeSpan::hours(2);
         let mut future = valid_campaign();
         future.starts_at = timestamp(future_starts_at);
-        future.ends_at = timestamp(Utc::now() + ChronoDuration::days(2));
+        future.ends_at = timestamp(OffsetDateTime::now_utc() + TimeSpan::days(2));
         future.title = "A future reviewed campaign".to_owned();
         let future = create_campaign(&backend.app, &future).await;
         approve_campaign(&backend.app, &future.campaign_id).await;
