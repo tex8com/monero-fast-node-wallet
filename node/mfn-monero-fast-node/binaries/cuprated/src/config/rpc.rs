@@ -164,6 +164,7 @@ config_struct! {
         /// Examples | true, false
         pub i_know_what_im_doing_allow_public_grpc: bool,
 
+        #[comment_out = true]
         /// Optional Linux TCP congestion control algorithm for accepted
         /// wallet-gRPC connections only, for example `"bbr"`.
         ///

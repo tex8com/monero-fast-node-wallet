@@ -46,3 +46,13 @@ storage backend. Before replacing an existing node, validate a separate full
 chain copy or resync, including non-miner transactions, spent outputs, pruning,
 reorgs, restart and rollback. Compare wallet RPC and streaming results from
 both nodes at identical block hashes. Preserve the original database and binary.
+
+### macOS loopback verification
+
+Build the current cuprated binary and the C++ decoder described above. From the repository root run
+
+```sh
+python3 -B tools/mfn-storage/test-loopback.py --daemon /path/to/cuprated --decoder /path/to/mfn_storage_chunk
+```
+
+This runs a new temporary daemon for each network with outbound traffic confined to loopback by macOS sandbox-exec. It checks the restricted RPC handshake and aliases, compares the genesis hash from JSON-RPC and get_info, and decodes both gRPC streams with the wallet decoder. It requires the system curl with HTTP/2 support. It covers genesis only. It does not establish full-chain compatibility or exercise signing.

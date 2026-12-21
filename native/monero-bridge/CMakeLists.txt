@@ -245,10 +245,12 @@ if(APPLE AND MONERO_WALLET_BRIDGE_WITH_MACOS_LEDGER_BLE)
       ${CMAKE_CURRENT_SOURCE_DIR}/../desktop-bridge/include
   )
   find_library(TEX8_CORE_BLUETOOTH_FRAMEWORK CoreBluetooth REQUIRED)
+  find_library(TEX8_IOKIT_FRAMEWORK IOKit REQUIRED)
   find_library(TEX8_FOUNDATION_FRAMEWORK Foundation REQUIRED)
   target_link_libraries(monero_wallet_bridge_macos_ledger_ble
     PRIVATE
       ${TEX8_CORE_BLUETOOTH_FRAMEWORK}
+      ${TEX8_IOKIT_FRAMEWORK}
       ${TEX8_FOUNDATION_FRAMEWORK}
   )
   target_link_libraries(monero_wallet_bridge_smoke

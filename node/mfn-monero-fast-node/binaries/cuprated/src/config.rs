@@ -200,6 +200,8 @@ impl Config {
     pub fn documented_config() -> String {
         let str = toml::ser::to_string_pretty(&Self::default()).unwrap();
         let mut doc = toml_edit::DocumentMut::from_str(&str).unwrap();
+        // None is omitted by serde. Give the documentation writer a commented example.
+        doc["rpc"]["grpc"]["tcp_congestion_control"] = toml_edit::value("bbr");
         Self::write_docs(doc.as_table_mut());
         format!("{HEADER}{doc}")
     }
@@ -510,6 +512,8 @@ mod test {
     #[test]
     fn documented_config() {
         let str = Config::documented_config();
+        assert!(str.contains("#tcp_congestion_control"));
+        assert!(Config::default().rpc.grpc.tcp_congestion_control.is_none());
         let conf: Config = from_str(&str).unwrap();
 
         assert_eq!(conf, Config::default());
