@@ -12,6 +12,7 @@ fi
 clean_lockfiles=(
   "${repo_root}/backend/enthusiast-discovery/Cargo.lock"
   "${repo_root}/backend/monero-news/Cargo.lock"
+  "${repo_root}/backend/mfw-claim-relay/Cargo.lock"
   "${repo_root}/backend/notification-gateway/Cargo.lock"
   "${repo_root}/backend/notification-registration-adapter/Cargo.lock"
   "${repo_root}/backend/fast-wallet-worker/scanner-core/Cargo.lock"

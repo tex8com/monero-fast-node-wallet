@@ -1,0 +1,30 @@
+{
+  "changes": "Pin rusqlite to 0.41.1 for MFN and the claim relay. Omit Cargo.lock, Cargo.toml.orig and .cargo_vcs_info.json. Rust sources unchanged.",
+  "files": {
+    "Cargo.toml": "7c33ba2de60dbdc0b38f5bfd89d182ae686b0f2c5acd5fc26baf5c226808f57a",
+    "README.md": "c37d4959f454b91b3f7ae2b019d736f3e8b6d4d629184e0d0d1c7449c3a433cf",
+    "src/bootstrap.rs": "dedbf8fef2e14f0c18aadbbec80674f949ae11c438719276d9b0f364df891a5c",
+    "src/bridgedesc.rs": "fbf4148424e411fa8065aa7c620ad2a1abf703a27a7b5fc8873f0c3e3e9d3ccc",
+    "src/bridgedesc/bdtest.rs": "a8414d55c24569ad27103a1bf98815f20a1bf827a463587dbd0535b59332aa4c",
+    "src/config.rs": "3ca0aa73f1bd66fb243493796c8d33dcf1a4c42b5d87882ee45bb0df69cc942e",
+    "src/docid.rs": "6d58f49b528c7e1be037b6cfdd089fae0da37fe9bd05e1047c0fd44c4f055c2e",
+    "src/docmeta.rs": "0a7ff358f6deb77eae6cda91e25e692ccbd5300d3bad99fe1d942b21995c8027",
+    "src/err.rs": "75f5fb2e086326ae317a9d5c38bafd04d05f106e610df0a14157630f763314bd",
+    "src/event.rs": "bb75f9f39033e03d33cea1d35fd01a998a2b80b0006d30f0bb06b22af151a5a1",
+    "src/filter.rs": "9904957439698cdbe80607d1ba8e553909f145fb4a82522087041a7231c7f8d5",
+    "src/lib.rs": "d75e2b68c2f255939d2c7ee2b945965f0227b11010d9f3007b58f4389b0e6ab8",
+    "src/shared_ref.rs": "9adf77cfadef01978b1ba054acf231c3f21b46a730b838adc522e3dc3ddb8bae",
+    "src/state.rs": "bbc092f1e3b05659254212ecc665e7bd6a538937705a5b1b21842e3c8254ea23",
+    "src/storage.rs": "4b45247065fe46976a68c7a4c44d3c07321353bd17065c2afa4a4d264e35f6b5",
+    "src/storage/sqlite.rs": "6d127e92804dbef9f23d6693eea5c16ffe2c7116111d1f18b47ee712919da133",
+    "testdata/cert-5696.txt": "68486d75a098e6e0e3430a8adada1028d7cc4a217dca36d9566ffabc4b2ffde3",
+    "testdata/cert-5A23.txt": "9c2b1e843735b129fada4f213b276c178cac2c09ddfa05c086003dfd45e3f641",
+    "testdata/cert-7C47.txt": "c0db1163eb0255e9a82570c32eedf3d25ca2b8544ea5f1c749a16cbcc059194b",
+    "testdata/mdconsensus1.txt": "048123a6e0c70bf60c6169741e6579162a7171e97265986b58237e06dcf15b8e",
+    "testdata/mdconsensus2.txt": "e607960eecc25669a9c2313e9dccf76af229d825f6631d04f530af4b2f9d5aec",
+    "testdata/microdescs.txt": "df92a9aeb9f1726103efc74ddbe1621c5cfdc7212bed6cc0b7216fa1c591951e",
+    "testdata/routerdesc1.txt": "086a973d7ee864edfa7f1708f35fc6e2d3ea016b72dcc87761eb9abe6e45deb8"
+  },
+  "sha256": "57ebc162ccd628ef8e96912a9e42e848cd7305eb2a5a455a6002f54ad6826422",
+  "upstream": "https://crates.io/api/v1/crates/tor-dirmgr/0.44.0/download"
+}

@@ -27,7 +27,7 @@ class DesktopSecurityGateTests(unittest.TestCase):
     def setUpClass(cls):
         cls.base_temp = tempfile.TemporaryDirectory(prefix="mfw-security-test-base-")
         cls.base = Path(cls.base_temp.name)
-        folders = PINS.CRYPTO_CRATES | PINS.TOR_CRATES | {"glib-0.18.5", "tor-dirmgr-0.47.0"}
+        folders = PINS.CRYPTO_CRATES | PINS.TOR_CRATES | {"glib-0.18.5", "tor-dirmgr-0.47.0", "tor-dirmgr-0.44.0"}
         for name in folders:
             shutil.copytree(REPO / "third_party" / name, cls.base / "third_party" / name)
         for relative in PINS.MANIFEST_PINS:
@@ -158,6 +158,14 @@ sys.exit(int(os.environ.get('FAKE_AUDIT_EXIT', '0')))
 
     def test_tor_source_tampering_fails(self):
         self.change("third_party/tor-llcrypto-0.47.0/src/pk/rsa.rs")
+        self.run_gate(False)
+
+    def test_node_directory_manager_tampering_fails(self):
+        self.change("third_party/tor-dirmgr-0.44.0/src/lib.rs")
+        self.run_gate(False)
+
+    def test_old_relay_sqlite_fails(self):
+        self.change("backend/mfw-claim-relay/Cargo.lock", 'version = "0.39.1"', 'version = "0.35.0"')
         self.run_gate(False)
 
     def test_extra_vendor_file_fails(self):

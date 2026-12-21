@@ -46,7 +46,7 @@ test('release SBOM is locked, deterministic, bounded, and valid SPDX 2.3 JSON', 
     );
     assert.ok(document.packages.some(pkg => pkg.name === 'fast-wallet-protocol'));
     assert.ok(document.packages.some(pkg => pkg.name === 'react-native'));
-    for (const component of ['cuprated', 'scanpack-format', 'mfw-product-core']) {
+    for (const component of ['cuprated', 'scanpack-format', 'mfw-product-core', 'mfw-claim-relay']) {
       assert.ok(document.packages.some(pkg => pkg.name === component), component);
     }
     assert.ok(document.packages.some(pkg =>

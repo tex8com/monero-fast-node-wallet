@@ -76,6 +76,11 @@ actually compiled or distributed; optional Cargo metadata alone does not.
 
 ### Arti directory manager
 
+MFN uses Arti tor-dirmgr 0.44.0 under MIT OR Apache-2.0. The upstream Rust
+sources in `third_party/tor-dirmgr-0.44.0/` are unchanged. The Cargo manifest
+selects rusqlite 0.41.1 to share SQLite with the MFW claim relay. See
+`third_party/tor-dirmgr-0.44.0.json` for archive and file checksums.
+
 `third_party/tor-dirmgr-0.47.0/` is distributed under MIT OR Apache-2.0
 from the same Arti revision and license texts listed below. Its Rust code
 is unchanged. The Cargo manifest selects rusqlite 0.41.1 so that the desktop

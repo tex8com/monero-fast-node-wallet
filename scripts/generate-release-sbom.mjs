@@ -27,6 +27,7 @@ const cargoManifests = [
   'native/mfw-recipient-protocol/Cargo.toml',
   'backend/enthusiast-discovery/Cargo.toml',
   'backend/fast-wallet-relay/Cargo.toml',
+  'backend/mfw-claim-relay/Cargo.toml',
   'backend/fast-wallet-worker/Cargo.toml',
   'backend/mfw-private-directory/Cargo.toml',
   'backend/monero-news/Cargo.toml',

@@ -18,6 +18,7 @@ class VerificationError(Exception):
 
 
 MANIFEST_PINS = {
+    "third_party/tor-dirmgr-0.44.0.json": "d91db08f4efde5e2fc0e02cb8874cd2101e0e3270b09d1513349a26b4eb1268b",
     "third_party/tor-dirmgr-0.47.0.json": "1b9e04e0a871026615240d13296d85ca3d441a77a8829be88ce5c7c4a6e07397",
     "third_party/glib-backport/upstream.json":
         "7a004b5392875ca3f0f9f90ae11fdf7baa3056941981eead92e33bb899ea034e",
@@ -47,6 +48,8 @@ DESKTOP_PATCHES = CRYPTO_PATCHES | {
     ("tor-netdoc", "0.47.0"), ("ssh-key-fork-arti", "0.6.7"),
 }
 PRODUCT_ROOTS = {
+    "node/mfn-monero-fast-node": CRYPTO_PATCHES | {("tor-dirmgr", "0.44.0")},
+    "backend/mfw-claim-relay": CRYPTO_PATCHES,
     "backend/notification-registration-adapter": CRYPTO_PATCHES,
     "backend/notification-gateway": CRYPTO_PATCHES,
     "backend/fast-wallet-worker": CRYPTO_PATCHES,
@@ -165,6 +168,8 @@ def verify_vendor_sources(repo):
         checked += check_files(repo / "third_party" / crate, expected)
     checked += check_files(repo / "third_party/tor-dirmgr-0.47.0",
                            manifests["third_party/tor-dirmgr-0.47.0.json"]["files"])
+    checked += check_files(repo / "third_party/tor-dirmgr-0.44.0",
+                           manifests["third_party/tor-dirmgr-0.44.0.json"]["files"])
     return checked
 
 
@@ -207,6 +212,13 @@ def manifest_patch_paths(path):
     return patches
 
 
+SQLITE_ROOTS = ("node/mfn-monero-fast-node", "backend/mfw-claim-relay")
+SQLITE_PINS = {
+    "rusqlite": ("0.41.1", "da9bba6f3506135e120a6586df05be18b48d18896600646a4bec8f993d91a594"),
+    "libsqlite3-sys": ("0.39.1", "14a5f01b87b92705d07b433c06f96cbc764637d81a0bffb5734ce17cf0f9a2b3"),
+}
+
+
 def verify_product_locks(repo):
     snapshot = {}
     desktop_count = None
@@ -217,7 +229,14 @@ def verify_product_locks(repo):
         require(lock.is_file() and manifest.is_file() and not lock.is_symlink() and not manifest.is_symlink(),
                 "missing or symlinked product dependency input: " + relative)
         packages = lock_packages(lock)
-        require(not any(p["name"] == "rsa" for p in packages), "RustCrypto RSA returned in " + relative)
+        # MFN runs the separate server-side RSA policy in check-cuprate-security-exception.sh.
+        if relative != "node/mfn-monero-fast-node":
+            require(not any(p["name"] == "rsa" for p in packages), "RustCrypto RSA returned in " + relative)
+        if relative in SQLITE_ROOTS:
+            for name, (version, checksum) in SQLITE_PINS.items():
+                expected = dict(name=name, version=version, checksum=checksum, source=REGISTRY)
+                require([p for p in packages if p["name"] == name] == [expected],
+                        "unexpected SQLite dependency in " + relative)
         crypto = [p for p in packages if p["name"] == "crypto-bigint"]
         require(len(crypto) == 1 and crypto[0]["version"] == "0.7.10"
                 and crypto[0].get("source") == REGISTRY
