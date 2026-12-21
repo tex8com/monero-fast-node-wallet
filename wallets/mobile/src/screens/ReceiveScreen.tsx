@@ -250,8 +250,10 @@ export default function ReceiveScreen({ navigation, route }: any) {
     registeredWallet?.id ?? ''
   }:${activeReceiveWalletId ?? ''}`;
   addressScopeRef.current = addressScope;
-  const walletAddresses =
-    addressSample?.scope === addressScope ? addressSample.addresses : [];
+  const walletAddresses = useMemo(
+    () => addressSample?.scope === addressScope ? addressSample.addresses : [],
+    [addressSample, addressScope],
+  );
   const addressGroups = useMemo(
     () => groupWalletAddresses(walletAddresses),
     [walletAddresses],
@@ -344,11 +346,12 @@ export default function ReceiveScreen({ navigation, route }: any) {
     }
   }, [routeManageAddresses, routeWalletId]);
 
+  const registeredWalletId = registeredWallet?.id;
   const loadAddresses = useCallback(async () => {
     if (
       !session ||
-      !registeredWallet ||
-      activeReceiveWalletId !== registeredWallet.id
+      !registeredWalletId ||
+      activeReceiveWalletId !== registeredWalletId
     )
       return undefined;
     const scope = addressScope;
@@ -394,7 +397,7 @@ export default function ReceiveScreen({ navigation, route }: any) {
     };
     void promise.then(clear, clear);
     return promise;
-  }, [activeReceiveWalletId, addressScope, registeredWallet?.id, session]);
+  }, [activeReceiveWalletId, addressScope, registeredWalletId, session]);
 
   useEffect(() => {
     setAddressBusy(false);

@@ -176,7 +176,7 @@ const baseMessages = {
     "send.ledgerSyncHint": "The viewing wallet is up to date; the separate signing wallet is catching up. No transaction has been sent. Keep Ledger connected and unlocked.",
     "send.ledgerSyncWaiting": "Waiting for scan progress for {seconds} seconds…",
     "send.sending": "Sending…",
-    "send.sent": "Transaction accepted by node.",
+    "send.sent": "The node accepted the transaction.",
     "send.sentLedgerRefreshPending":
       "Transaction accepted by node. Reconnect Ledger later and use ‘Check again with Ledger’ in Settings to refresh the local balance.",
     "send.openWallet": "Open a wallet before sending.",

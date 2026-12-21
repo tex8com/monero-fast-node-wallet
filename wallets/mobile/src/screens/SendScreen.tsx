@@ -43,7 +43,6 @@ import WalletSelector, {
 import { useXmrPrice } from '../data/priceService';
 import { useI18n } from '../i18n';
 import type {
-  PreparedTransaction,
   TransactionPriority,
 } from '../services/NativeMoneroWallet';
 import {
@@ -756,27 +755,38 @@ export default function SendScreen({ navigation, route }: any) {
     setStep('amount');
   }, []);
 
+  const preparedPlanId = preparedTx?.sendPlan?.id;
   useEffect(() => {
-    const plan = preparedTx?.sendPlan;
+    const submitted = submittedPlanIdsRef.current;
     return () => {
-      if (plan && !submittedPlanIdsRef.current.has(plan.id)) {
-        walletService.discardSendPlan(plan.id).catch(() => {
+      if (preparedPlanId && !submitted.has(preparedPlanId)) {
+        walletService.discardSendPlan(preparedPlanId).catch(() => {
           logWalletEvent('SendScreen', 'sendPlan.discard.failed');
         });
       }
     };
-  }, [preparedTx?.id]);
+  }, [preparedPlanId]);
 
   useEffect(() => {
     setAdditionalWalletIds([]);
   }, [registeredWallet?.id, registeredWallet?.network]);
 
+  // Snapshot refreshes can recreate session objects without changing the
+  // selected sources. Read the committed sessions only when the scope changes.
+  const sourceSessions = session && !mfwNamePreset
+    ? [session, ...eligibleAdditionalSources.map(source => source.session)]
+    : [];
+  const sourceSessionsRef = useRef(sourceSessions);
+  useEffect(() => {
+    sourceSessionsRef.current = sourceSessions;
+  });
+
   useEffect(() => {
     let active = true;
-    if (!session || mfwNamePreset) return () => { active = false; };
+    const sessions = sourceSessionsRef.current;
+    if (!sessions.length) return;
     setSourceIdentitySample({ scope: sourceIdentityScope });
-    const read = async () => Promise.all([session, ...eligibleAdditionalSources.map(source => source.session)]
-      .map(source => walletService.sendSourceIdentity(source)));
+    const read = async () => Promise.all(sessions.map(source => walletService.sendSourceIdentity(source)));
     read().then(identities => {
       if (active) setSourceIdentitySample({ scope: sourceIdentityScope, identities });
     }).catch(() => {
@@ -788,7 +798,7 @@ export default function SendScreen({ navigation, route }: any) {
   const additionalSourceIdsKey = JSON.stringify(additionalSources.map(source => source.id));
   useEffect(() => {
     if (!sourceIdentitiesReady) return;
-    const allowed = new Set(additionalSources.map(source => source.id));
+    const allowed = new Set<string>(JSON.parse(additionalSourceIdsKey));
     setAdditionalWalletIds(current => {
       const next = current.filter(id => allowed.has(id));
       return next.length === current.length ? current : next;

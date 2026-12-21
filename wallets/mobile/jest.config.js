@@ -5,6 +5,6 @@ module.exports = {
   // Babel's injected runtime helpers from the mobile package explicitly.
   moduleDirectories: ['node_modules', '<rootDir>/node_modules'],
   transformIgnorePatterns: [
-    'node_modules/(?!(react-native|@react-native|@react-native-async-storage|@react-native-clipboard|@react-navigation|react-native-.*)/)',
+    'node_modules/(?!(css-what|react-native|@react-native|@react-native-async-storage|@react-native-clipboard|@react-navigation|react-native-.*)/)',
   ],
 };
