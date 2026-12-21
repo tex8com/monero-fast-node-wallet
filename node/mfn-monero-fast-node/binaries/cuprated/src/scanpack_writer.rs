@@ -5,6 +5,7 @@
 //! signed packages; they never receive a database handle or the signing key.
 
 use std::{
+    collections::HashSet,
     env,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
@@ -29,10 +30,10 @@ use cuprate_types::{
     BlockCompleteEntry, Chain, TransactionBlobs,
 };
 use scanpack_format::{
-    load_verified_manifest, load_verified_manifest_generation, pack_file_name,
-    publish_manifest_atomic, publish_status_atomic, sha256_file, ManifestBody, PackDescriptor,
-    SignedManifest, SignedStatus, StatusBody, VerifiedManifest, CURRENT_MANIFEST_FILE,
-    MANIFEST_SCHEMA_VERSION, STATUS_SCHEMA_VERSION,
+    load_verified_manifest, load_verified_manifest_generation, load_verified_status,
+    pack_file_name, publish_manifest_atomic, publish_status_atomic, sha256_file, ManifestBody,
+    PackDescriptor, SignedManifest, SignedStatus, StatusBody, VerifiedManifest,
+    CURRENT_STATUS_FILE, MANIFEST_SCHEMA_VERSION, STATUS_SCHEMA_VERSION,
 };
 
 #[cfg(unix)]
@@ -160,9 +161,12 @@ impl<C: ScanPackChain> ScanPackWriter<C> {
     async fn run(self) {
         let mut interval = tokio::time::interval(self.config.interval);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut recover_files = true;
         loop {
             interval.tick().await;
-            match self.publish_once().await {
+            let result = self.publish_once(recover_files).await;
+            recover_files = result.is_err();
+            match result {
                 Ok(Some(outcome)) => tracing::info!(
                     generation = outcome.generation,
                     start_height = outcome.start_height,
@@ -174,13 +178,13 @@ impl<C: ScanPackChain> ScanPackWriter<C> {
                 Ok(None) => {}
                 Err(error) => tracing::error!(
                     error = %error,
-                    "Cuprate ScanPack publication failed closed; current signed generation remains authoritative"
+                    "Cuprate ScanPack writer could not complete this pass"
                 ),
             }
         }
     }
 
-    async fn publish_once(&self) -> Result<Option<PublicationOutcome>> {
+    async fn publish_once(&self, recover_files: bool) -> Result<Option<PublicationOutcome>> {
         prepare_directory(&self.config.directory)?;
         let verifying_key = self.signing_key.verifying_key();
         let current = load_current_if_present(&self.config.directory, &verifying_key)?;
@@ -188,6 +192,11 @@ impl<C: ScanPackChain> ScanPackWriter<C> {
             self.validate_current(current)?;
             repair_or_verify_history(&self.config.directory, current, &verifying_key)?;
         }
+        let mut previous_status_manifest = if recover_files || current.is_none() {
+            recover_pack_files(&self.config.directory, current.as_ref(), &verifying_key)?
+        } else {
+            None
+        };
 
         let snapshot_end = self.chain.chain_height().await?;
         if snapshot_end <= self.config.start_height {
@@ -202,6 +211,11 @@ impl<C: ScanPackChain> ScanPackWriter<C> {
         if let Some(current) = &current {
             if current.signed.body.end_height <= snapshot_end {
                 self.publish_status(current, snapshot_end, snapshot_tip, current_canonical)?;
+                prune_replaced_packs(
+                    &self.config.directory,
+                    previous_status_manifest.take().as_ref(),
+                    current,
+                )?;
             }
         }
 
@@ -289,6 +303,12 @@ impl<C: ScanPackChain> ScanPackWriter<C> {
         }
         let published = load_verified_manifest(&self.config.directory, &verifying_key)?;
         self.publish_status(&published, snapshot_end, post_commit_tip, true)?;
+        prune_replaced_packs(&self.config.directory, current.as_ref(), &published)?;
+        prune_replaced_packs(
+            &self.config.directory,
+            previous_status_manifest.as_ref(),
+            &published,
+        )?;
 
         Ok(Some(PublicationOutcome {
             generation,
@@ -719,12 +739,197 @@ fn repair_or_verify_history(
     ) {
         Ok(history) if history.manifest_hash == current.manifest_hash => Ok(()),
         Ok(_) => bail!("current ScanPack manifest conflicts with immutable history"),
-        Err(error) if is_not_found(&error) => {
-            publish_manifest_atomic(directory, &current.signed, verifying_key)?;
-            Ok(())
-        }
-        Err(error) => Err(error),
+        Err(_) => scanpack_format::repair_current_history(directory, &current.signed, verifying_key),
     }
+}
+
+/// Recover only under the writer lease. During a partially published generation,
+/// keep files for both the current manifest and the last durably bound status.
+fn recover_pack_files(
+    directory: &Path,
+    current: Option<&VerifiedManifest>,
+    verifying_key: &ed25519_dalek::VerifyingKey,
+) -> Result<Option<VerifiedManifest>> {
+    let previous = if let Some(current) = current {
+        for descriptor in &current.signed.body.packs {
+            if !fs::symlink_metadata(directory.join(&descriptor.file))
+                .with_context(|| format!("current ScanPack {} is missing", descriptor.file))?
+                .is_file()
+            {
+                bail!("current ScanPack {} is not a regular file", descriptor.file);
+            }
+        }
+        previous_status_manifest(directory, current, verifying_key)?
+    } else {
+        // No committed generation is normal on first use or after a failed
+        // initial build. History without its current pointer is not normal.
+        for entry in fs::read_dir(directory)? {
+            let name = entry?.file_name();
+            let Some(name) = name.to_str() else { continue };
+            if name == CURRENT_STATUS_FILE
+                || name
+                    .strip_prefix("manifest-")
+                    .and_then(|name| name.strip_suffix(".json"))
+                    .is_some_and(|generation| {
+                        generation.len() == 20 && generation.bytes().all(|b| b.is_ascii_digit())
+                    })
+            {
+                bail!("current ScanPack manifest is missing from an existing publication");
+            }
+        }
+        None
+    };
+    let retained: HashSet<_> = current
+        .into_iter()
+        .chain(previous.as_ref())
+        .flat_map(|manifest| &manifest.signed.body.packs)
+        .map(|descriptor| descriptor.file.as_str())
+        .collect();
+    let mut removed = false;
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if (is_managed_pack_name(name) && !retained.contains(name)) || is_managed_temp_name(name) {
+            removed |= remove_regular_file(&entry.path())?;
+        }
+    }
+    if removed {
+        sync_directory(directory)?;
+    }
+    Ok(previous)
+}
+
+fn previous_status_manifest(
+    directory: &Path,
+    current: &VerifiedManifest,
+    verifying_key: &ed25519_dalek::VerifyingKey,
+) -> Result<Option<VerifiedManifest>> {
+    let body = &current.signed.body;
+    let (generation, expected_hash, expected_end) =
+        match load_verified_status(directory, verifying_key) {
+            Ok(status) => {
+                let status = status.signed.body;
+                if status.network != body.network || status.manifest_generation > body.generation {
+                    bail!("ScanPack status is inconsistent with the current manifest");
+                }
+                if status.manifest_generation == body.generation {
+                    if status.manifest_hash != current.manifest_hash
+                        || status.manifest_end_height != body.end_height
+                    {
+                        bail!("ScanPack status does not bind the current manifest");
+                    }
+                    return Ok(None);
+                }
+                if body.previous_generation == Some(status.manifest_generation)
+                    && body.previous_manifest_hash.as_deref() != Some(status.manifest_hash.as_str())
+                {
+                    bail!("ScanPack status does not bind the previous manifest");
+                }
+                (
+                    status.manifest_generation,
+                    status.manifest_hash,
+                    Some(status.manifest_end_height),
+                )
+            }
+            Err(error) if is_not_found(&error) => {
+                let Some(generation) = body.previous_generation else {
+                    return Ok(None);
+                };
+                (
+                    generation,
+                    body.previous_manifest_hash
+                        .clone()
+                        .context("missing ScanPack parent hash")?,
+                    None,
+                )
+            }
+            Err(error) => return Err(error),
+        };
+    let previous = load_verified_manifest_generation(directory, generation, verifying_key)?;
+    if previous.manifest_hash != expected_hash
+        || previous.signed.body.network != body.network
+        || expected_end.is_some_and(|end| previous.signed.body.end_height != end)
+    {
+        bail!("previous ScanPack status does not bind its manifest");
+    }
+    Ok(Some(previous))
+}
+
+fn prune_replaced_packs(
+    directory: &Path,
+    previous: Option<&VerifiedManifest>,
+    current: &VerifiedManifest,
+) -> Result<()> {
+    let Some(previous) = previous else {
+        return Ok(());
+    };
+    let retained: HashSet<_> = current
+        .signed
+        .body
+        .packs
+        .iter()
+        .map(|descriptor| descriptor.file.as_str())
+        .collect();
+    let mut removed = false;
+    for descriptor in &previous.signed.body.packs {
+        if !retained.contains(descriptor.file.as_str()) {
+            // Both manifests were signature-checked, including canonical names.
+            removed |= remove_regular_file(&directory.join(&descriptor.file))?;
+        }
+    }
+    if removed {
+        sync_directory(directory)?;
+    }
+    Ok(())
+}
+
+fn remove_regular_file(path: &Path) -> Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_file() => match fs::remove_file(path) {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error).with_context(|| format!("failed to prune {}", path.display())),
+        },
+        Ok(_) => Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error).with_context(|| format!("failed to inspect {}", path.display())),
+    }
+}
+
+fn is_managed_pack_name(name: &str) -> bool {
+    let Some((height, hash)) = name
+        .strip_prefix("pack-")
+        .and_then(|name| name.strip_suffix(".mwsp"))
+        .and_then(|name| name.split_once('-'))
+    else {
+        return false;
+    };
+    height.len() == 20
+        && height
+            .parse::<u64>()
+            .ok()
+            .and_then(|height| pack_file_name(height, hash).ok())
+            .is_some_and(|expected| expected == name)
+}
+
+fn is_managed_temp_name(name: &str) -> bool {
+    [".scanpack-", ".current-manifest-", ".current-status-"]
+        .iter()
+        .any(|prefix| {
+            name.strip_prefix(*prefix)
+                .and_then(|name| name.strip_suffix(".tmp"))
+                .is_some_and(|fields| {
+                    let mut fields = fields.split('-');
+                    (0..4).all(|_| {
+                        fields.next().is_some_and(|field| {
+                            field.len() <= 39
+                                && !field.is_empty()
+                                && field.bytes().all(|b| b.is_ascii_digit())
+                        })
+                    }) && fields.next().is_none()
+                })
+        })
 }
 
 fn prepare_directory(path: &Path) -> Result<()> {
@@ -991,12 +1196,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn restart_restores_legacy_partial_history_before_advancing() {
+        let directory = tempdir().unwrap();
+        let chain = FakeChain::new(5);
+        let writer = writer(directory.path(), chain.clone());
+        let key = writer.signing_key.verifying_key();
+        let dir = directory.path();
+        writer.publish_once(true).await.unwrap().unwrap();
+        let first = load_verified_manifest(dir, &key).unwrap();
+        let history = dir.join("manifest-00000000000000000001.json");
+        fs::write(&history, b"{").unwrap();
+        chain.extend(2, 100);
+        let next = writer.publish_once(true).await.unwrap().unwrap();
+        assert_eq!(next.generation, 2);
+        let restored = load_verified_manifest_generation(dir, 1, &key).unwrap();
+        assert_eq!(restored.signed, first.signed);
+        let current = load_verified_manifest(dir, &key).unwrap();
+        assert_eq!(current.signed.body.previous_manifest_hash, Some(first.manifest_hash));
+        let history = dir.join("manifest-00000000000000000002.json");
+        fs::write(&history, b"unrelated").unwrap();
+        chain.extend(2, 200);
+        assert!(writer.publish_once(true).await.is_err());
+        assert_eq!(fs::read(history).unwrap(), b"unrelated");
+        assert_eq!(load_verified_manifest(dir, &key).unwrap().signed, current.signed);
+    }
+
+    #[tokio::test]
     async fn publishes_append_and_reorg_generations() {
         let directory = tempdir().unwrap();
         let chain = FakeChain::new(5);
         let writer = writer(directory.path(), chain.clone());
 
-        let first = writer.publish_once().await.unwrap().unwrap();
+        let first = writer.publish_once(true).await.unwrap().unwrap();
         assert_eq!(
             first,
             PublicationOutcome {
@@ -1010,25 +1241,35 @@ mod tests {
         let manifest =
             load_verified_manifest(directory.path(), &writer.signing_key.verifying_key()).unwrap();
         assert_eq!(manifest.signed.body.packs.len(), 3);
+        let initial_tail = directory.path().join(&manifest.signed.body.packs[2].file);
         for descriptor in &manifest.signed.body.packs {
             assert!(descriptor.file.contains(&descriptor.sha256));
             scanpack_format::verify_pack_file(directory.path(), descriptor).unwrap();
         }
 
         chain.extend(2, 100);
-        let append = writer.publish_once().await.unwrap().unwrap();
+        let append = writer.publish_once(false).await.unwrap().unwrap();
         assert_eq!(append.generation, 2);
         assert_eq!(append.end_height, 7);
         assert_eq!(append.written_packs, 2);
         assert_eq!(append.replaces_from_height, None);
+        assert!(!initial_tail.exists());
+        let appended =
+            load_verified_manifest(directory.path(), &writer.signing_key.verifying_key()).unwrap();
 
         chain.replace_from(5, 3, 500);
-        let reorg = writer.publish_once().await.unwrap().unwrap();
+        let reorg = writer.publish_once(false).await.unwrap().unwrap();
         assert_eq!(reorg.generation, 3);
         assert_eq!(reorg.end_height, 8);
         assert_eq!(reorg.replaces_from_height, Some(4));
         let corrected =
             load_verified_manifest(directory.path(), &writer.signing_key.verifying_key()).unwrap();
+        for descriptor in &appended.signed.body.packs[2..] {
+            assert!(!directory.path().join(&descriptor.file).exists());
+        }
+        for descriptor in &corrected.signed.body.packs {
+            scanpack_format::verify_pack_file(directory.path(), descriptor).unwrap();
+        }
         assert_eq!(corrected.signed.body.previous_generation, Some(2));
         assert_eq!(
             corrected.signed.body.previous_manifest_hash,
@@ -1048,12 +1289,99 @@ mod tests {
     async fn orphan_package_is_never_visible_without_manifest_commit() {
         let directory = tempdir().unwrap();
         prepare_directory(directory.path()).unwrap();
-        let chain = FakeChain::new(2);
-        let data = chain.pack(0, 2).await.unwrap();
-        let descriptor = write_pack_atomic(directory.path(), 1, 0, 2, &data).unwrap();
+        let chain = FakeChain::new(3);
+        let data = chain.pack(0, 3).await.unwrap();
+        let descriptor = write_pack_atomic(directory.path(), 1, 0, 3, &data).unwrap();
         assert!(directory.path().join(&descriptor.file).exists());
-        let key = SigningKey::from_bytes(&[31; 32]);
-        assert!(load_verified_manifest(directory.path(), &key.verifying_key()).is_err());
+        let writer = writer(directory.path(), chain);
+        let verifying_key = writer.signing_key.verifying_key();
+        assert!(load_verified_manifest(directory.path(), &verifying_key).is_err());
+        let temporary_path = directory.path().join(".scanpack-1-1-0-0.tmp");
+        let unrelated_path = directory.path().join("pack-keep.mwsp");
+        fs::write(&temporary_path, b"partial").unwrap();
+        fs::write(&unrelated_path, b"unmanaged").unwrap();
+        #[cfg(unix)]
+        let unmanaged_link = {
+            let path = directory
+                .path()
+                .join(pack_file_name(1, &"0".repeat(64)).unwrap());
+            std::os::unix::fs::symlink(&unrelated_path, &path).unwrap();
+            path
+        };
+
+        writer.publish_once(true).await.unwrap().unwrap();
+        assert!(!directory.path().join(&descriptor.file).exists());
+        assert!(!temporary_path.exists());
+        assert!(unrelated_path.exists());
+        #[cfg(unix)]
+        assert!(fs::symlink_metadata(unmanaged_link)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+    }
+
+    #[tokio::test]
+    async fn keeps_status_bound_packs_until_status_catches_up() {
+        let directory = tempdir().unwrap();
+        let directory = directory.path();
+        let chain = FakeChain::new(3);
+        let writer = writer(directory, chain.clone());
+        let verifying_key = writer.signing_key.verifying_key();
+        writer.publish_once(true).await.unwrap().unwrap();
+        let current = load_verified_manifest(directory, &verifying_key).unwrap();
+        let old_tail = directory.join(&current.signed.body.packs[1].file);
+
+        chain.extend(1, 100);
+        let data = chain.pack(2, 4).await.unwrap();
+        let tail = write_pack_atomic(directory, 2, 2, 4, &data).unwrap();
+        let mut body = current.signed.body;
+        body.generation = 2;
+        body.previous_generation = Some(1);
+        body.previous_manifest_hash = Some(current.manifest_hash);
+        body.end_height = 4;
+        body.end_block_hash = tail.end_block_hash.clone();
+        body.packs[1] = tail;
+        let signed = SignedManifest::sign(body, &writer.signing_key).unwrap();
+        let history = publish_manifest_atomic(directory, &signed, &verifying_key).unwrap();
+        // Model an interruption between the current-pointer commit and history link.
+        fs::remove_file(&history).unwrap();
+        let next = load_verified_manifest(directory, &verifying_key).unwrap();
+
+        let previous = recover_pack_files(directory, Some(&next), &verifying_key)
+            .unwrap()
+            .unwrap();
+        assert_eq!(previous.signed.body.generation, 1);
+        assert!(old_tail.exists());
+
+        assert!(writer.publish_once(true).await.unwrap().is_none());
+        assert!(!old_tail.exists());
+        assert!(history.exists());
+        assert_eq!(
+            load_verified_status(directory, &verifying_key)
+                .unwrap()
+                .signed
+                .body
+                .manifest_generation,
+            2
+        );
+        assert!(load_verified_manifest_generation(directory, 1, &verifying_key).is_ok());
+    }
+
+    #[tokio::test]
+    async fn recovery_refuses_to_prune_without_the_current_manifest() {
+        let directory = tempdir().unwrap();
+        let directory = directory.path();
+        let chain = FakeChain::new(2);
+        let writer = writer(directory, chain);
+        writer.publish_once(true).await.unwrap().unwrap();
+        let current =
+            load_verified_manifest(directory, &writer.signing_key.verifying_key()).unwrap();
+        fs::remove_file(directory.join(scanpack_format::CURRENT_MANIFEST_FILE)).unwrap();
+
+        assert!(writer.publish_once(true).await.is_err());
+        for descriptor in &current.signed.body.packs {
+            scanpack_format::verify_pack_file(directory, descriptor).unwrap();
+        }
     }
 
     #[tokio::test]
@@ -1061,7 +1389,7 @@ mod tests {
         let directory = tempdir().unwrap();
         let chain = FakeChain::new(2);
         let writer = writer(directory.path(), chain);
-        writer.publish_once().await.unwrap().unwrap();
+        writer.publish_once(true).await.unwrap().unwrap();
         let manifest =
             load_verified_manifest(directory.path(), &writer.signing_key.verifying_key()).unwrap();
         let descriptor = &manifest.signed.body.packs[0];

@@ -213,7 +213,11 @@ pub fn publish_manifest_atomic(
     let history_name = format!("manifest-{:020}.json", signed.body.generation);
     let history_path = directory.join(&history_name);
     let bytes = serde_json::to_vec_pretty(signed)?;
-    ensure_immutable_compatible(&history_path, &bytes)?;
+    if history_path.try_exists()? || history_path.is_symlink() {
+        // Only a previously committed, authenticated generation can justify repair.
+        repair_current_history(directory, signed, verifying_key)?;
+        return Ok(history_path);
+    }
 
     let current_path = directory.join(CURRENT_MANIFEST_FILE);
     let temporary_path = directory.join(format!(
@@ -234,10 +238,7 @@ pub fn publish_manifest_atomic(
     if loaded.manifest_hash != verified.manifest_hash {
         bail!("atomically published ScanPack manifest does not match");
     }
-    // `current-manifest.json` is the atomic commit point. Keeping immutable
-    // history afterward means a crash can leave history temporarily missing,
-    // but can never expose an uncommitted generation to readers.
-    write_immutable(&history_path, &bytes)?;
+    install_history(&temporary_path, &history_path, &bytes, false)?;
     sync_directory(directory)?;
     Ok(history_path)
 }
@@ -442,45 +443,76 @@ fn open_read_only(path: &Path) -> Result<File> {
     Ok(file)
 }
 
-fn write_immutable(path: &Path, bytes: &[u8]) -> Result<()> {
-    match OpenOptions::new().write(true).create_new(true).open(path) {
-        Ok(mut file) => {
-            set_private_file_permissions(&file)?;
-            file.write_all(bytes)?;
-            file.sync_all()?;
-            Ok(())
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            let mut existing = Vec::new();
-            open_read_only(path)?.read_to_end(&mut existing)?;
-            if existing != bytes {
-                bail!("ScanPack generation history is immutable");
-            }
-            Ok(())
-        }
-        Err(error) => Err(error.into()),
-    }
-}
-
-fn ensure_immutable_compatible(path: &Path, bytes: &[u8]) -> Result<()> {
-    match open_read_only(path) {
-        Ok(mut file) => {
-            let mut existing = Vec::new();
-            file.read_to_end(&mut existing)?;
-            if existing != bytes {
-                bail!("ScanPack generation history is immutable");
-            }
-            Ok(())
-        }
+// Called under the single-writer lease. The legacy writer could leave only
+// a proper prefix of its pretty-printed JSON, including an empty file.
+fn history_is_partial(path: &Path, bytes: &[u8]) -> Result<bool> {
+    let file = match open_read_only(path) {
+        Ok(file) => file,
         Err(error)
             if error
                 .downcast_ref::<std::io::Error>()
                 .is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound) =>
         {
-            Ok(())
+            return Ok(false)
         }
-        Err(error) => Err(error),
+        Err(error) => return Err(error),
+    };
+    let mut existing = Vec::new();
+    file.take(bytes.len() as u64 + 1)
+        .read_to_end(&mut existing)?;
+    if !bytes.starts_with(&existing) {
+        bail!("ScanPack generation history is immutable");
     }
+    Ok(existing.len() < bytes.len())
+}
+
+// Use a private, synced inode independent of the live pointer. A failed
+// history write must never corrupt the active manifest, or vice versa.
+fn install_history(temp: &Path, path: &Path, bytes: &[u8], repair: bool) -> Result<()> {
+    write_replaceable(temp, bytes)?;
+    let result = if repair {
+        fs::rename(temp, path)
+    } else {
+        fs::hard_link(temp, path)
+    };
+    if !repair || result.is_err() {
+        fs::remove_file(temp)?;
+    }
+    result?;
+    Ok(())
+}
+
+/// Restore only the verified current generation while holding the writer lease.
+/// Never overwrite a different history, including a different valid signature.
+pub fn repair_current_history(
+    directory: &Path,
+    signed: &SignedManifest,
+    key: &VerifyingKey,
+) -> Result<()> {
+    if load_verified_manifest(directory, key)?.signed != *signed {
+        bail!("current ScanPack manifest changed before repairing history");
+    }
+    let generation = signed.body.generation;
+    let path = directory.join(format!("manifest-{generation:020}.json"));
+    let bytes = serde_json::to_vec_pretty(signed)?;
+    let partial = history_is_partial(&path, &bytes)?;
+    if !partial && path.try_exists()? {
+        load_verified_manifest_generation(directory, generation, key)?;
+        return Ok(());
+    }
+    let temp = directory.join(format!(
+        ".current-manifest-{}-{}-{}-{}.tmp",
+        std::process::id(),
+        generation,
+        SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos(),
+        TEMP_COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    install_history(&temp, &path, &bytes, partial)?;
+    sync_directory(directory)?;
+    if load_verified_manifest_generation(directory, generation, key)?.signed != *signed {
+        bail!("repaired ScanPack history differs from current manifest");
+    }
+    Ok(())
 }
 
 fn write_replaceable(path: &Path, bytes: &[u8]) -> Result<()> {
@@ -574,7 +606,22 @@ mod tests {
         let signed = SignedManifest::sign(body(), &key).unwrap();
         let history =
             publish_manifest_atomic(directory.path(), &signed, &key.verifying_key()).unwrap();
-        assert!(history.exists());
+        let current = directory.path().join(CURRENT_MANIFEST_FILE);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+
+            assert_ne!(
+                fs::metadata(&history).unwrap().ino(),
+                fs::metadata(&current).unwrap().ino()
+            );
+        }
+        let history_bytes = fs::read(&history).unwrap();
+        // Retrying a completed publication must not replace either file.
+        assert_eq!(
+            publish_manifest_atomic(directory.path(), &signed, &key.verifying_key()).unwrap(),
+            history
+        );
         assert_eq!(
             load_verified_manifest(directory.path(), &key.verifying_key())
                 .unwrap()
@@ -582,11 +629,64 @@ mod tests {
             signed
         );
 
-        let mut conflicting = signed;
+        let mut conflicting = signed.clone();
         conflicting.body.published_at_unix_seconds += 1;
         conflicting = SignedManifest::sign(conflicting.body, &key).unwrap();
         assert!(
             publish_manifest_atomic(directory.path(), &conflicting, &key.verifying_key()).is_err()
+        );
+
+        let mut next = signed.body.clone();
+        next.generation += 1;
+        next.previous_generation = Some(1);
+        next.previous_manifest_hash = Some(
+            load_verified_manifest(directory.path(), &key.verifying_key())
+                .unwrap()
+                .manifest_hash,
+        );
+        let next = SignedManifest::sign(next, &key).unwrap();
+        let next_history = directory.path().join("manifest-00000000000000000002.json");
+        fs::write(&next_history, b"incomplete history").unwrap();
+        assert!(publish_manifest_atomic(directory.path(), &next, &key.verifying_key()).is_err());
+        assert_eq!(fs::read(&next_history).unwrap(), b"incomplete history");
+        assert_eq!(fs::read(&current).unwrap(), history_bytes);
+
+        fs::remove_file(&next_history).unwrap();
+        publish_manifest_atomic(directory.path(), &next, &key.verifying_key()).unwrap();
+        assert_eq!(fs::read(&history).unwrap(), history_bytes);
+        assert!(publish_manifest_atomic(directory.path(), &signed, &key.verifying_key()).is_err());
+        assert_eq!(fs::read(&current).unwrap(), fs::read(next_history).unwrap());
+    }
+
+    #[test]
+    fn only_repair_truncated_history_of_verified_current_generation() {
+        let dir = tempdir().unwrap();
+        let key = SigningKey::from_bytes(&[7; 32]);
+        let vk = key.verifying_key();
+        let signed = SignedManifest::sign(body(), &key).unwrap();
+        let path = publish_manifest_atomic(dir.path(), &signed, &vk).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        for n in [0, 1, bytes.len() / 2, bytes.len() - 1] {
+            fs::write(&path, &bytes[..n]).unwrap();
+            repair_current_history(dir.path(), &signed, &vk).unwrap();
+            assert_eq!(fs::read(&path).unwrap(), bytes);
+        }
+        fs::remove_file(&path).unwrap();
+        repair_current_history(dir.path(), &signed, &vk).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        fs::write(&path, b"invalid").unwrap();
+        assert!(repair_current_history(dir.path(), &signed, &vk).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"invalid");
+        let mut other = body();
+        other.published_at_unix_seconds += 1;
+        let other = SignedManifest::sign(other, &key).unwrap();
+        fs::write(&path, serde_json::to_vec_pretty(&other).unwrap()).unwrap();
+        assert!(repair_current_history(dir.path(), &signed, &vk).is_err());
+        assert_eq!(
+            load_verified_manifest_generation(dir.path(), 1, &vk)
+                .unwrap()
+                .signed,
+            other
         );
     }
 
