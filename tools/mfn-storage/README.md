@@ -63,3 +63,11 @@ against JSON-RPC, recomputes the block and transaction hashes and checks the
 output index counts. Every stream also has a negative test with a truncated
 frame. Both protocols use the same server. This is an interoperability test,
 not independent chain validation.
+
+## ScanPack restart and scanner compatibility
+
+Run `bash tools/mfn-storage/test-scanpack.sh` with Cargo and jq. The MFN writer
+publishes four synthetic blocks in a temporary directory. A new writer instance
+publishes three more. The scanner-core test binary then opens the signed
+directory read-only and decodes the final two blocks across a pack boundary.
+This uses an isolated test key. It does not check a deployed node's storage.

@@ -1196,6 +1196,31 @@ mod tests {
     }
 
     #[tokio::test]
+    #[ignore = "requires the scanner-core test binary from tools/mfn-storage/test-scanpack.sh"]
+    async fn scanner_reads_published_tail_after_restart() {
+        let directory = tempdir().unwrap();
+        let chain = FakeChain::new(4);
+        let first = writer(directory.path(), chain.clone());
+        first.publish_once(true).await.unwrap().unwrap();
+        drop(first);
+        chain.extend(3, 100);
+        let restarted = writer(directory.path(), chain);
+        let next = restarted.publish_once(true).await.unwrap().unwrap();
+        assert_eq!(next.generation, 2);
+        let result = std::process::Command::new(env::var_os("MFW_SCANNER_TEST_BIN").unwrap())
+            .env("FAST_WALLET_SCANNER_CORE_TEST_SCANPACK_DIRECTORY", directory.path())
+            .env(
+                "FAST_WALLET_SCANNER_CORE_TEST_SCANPACK_PUBLIC_KEY",
+                hex::encode(restarted.signing_key.verifying_key().to_bytes()),
+            )
+            .args(["--ignored", "reads_live_scanpack_tail_without_writing"])
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        assert!(result.status.success() && stdout.contains("1 passed"), "{result:?}");
+    }
+
+    #[tokio::test]
     async fn restart_restores_legacy_partial_history_before_advancing() {
         let directory = tempdir().unwrap();
         let chain = FakeChain::new(5);
