@@ -8,7 +8,10 @@ versions; the patch files document their local API adapters.
 The official 0.7.10 crate archive SHA-256 is
 `9c035cb64cba03dad2fb921f3e218785e8cf9a41790da5eb3a1400f62fa2be11`.
 `crypto-bigint-0.7.10-origin.json` records the download origin. Cargo's product
-locks must select this exact version and checksum, with no 0.5.5 entry remaining.
+locks outside MFN select this exact version and checksum. MFN uses the official
+0.7.11 release required by RSA 0.10.0. Both checksums are enforced per product
+in `scripts/verify-security-source-pins.py`. The shared adapters accept both patch
+versions. Their arithmetic code is unchanged.
 
 ## Why this version
 

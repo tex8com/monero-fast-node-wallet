@@ -39,8 +39,8 @@ case "${wallet_crypto_os}:${wallet_crypto_arch}" in
     wallet_crypto_dynamic="${wallet_crypto_target_dir}/release/libmonero_fast_crypto.dylib"
     ;;
   Linux:x86_64)
-    # Dalek performs AVX2/AVX-512 dispatch at runtime. Do not make either
-    # instruction set a package-wide minimum here.
+    # Dalek selects AVX2 at runtime and otherwise uses its serial backend.
+    # The wallet patch series disables AVX-512.
     wallet_crypto_default_target_cpu="x86-64"
     wallet_crypto_static="${wallet_crypto_target_dir}/release/libmonero_fast_crypto.a"
     wallet_crypto_dynamic="${wallet_crypto_target_dir}/release/libmonero_fast_crypto.so"

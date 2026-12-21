@@ -1,5 +1,5 @@
 use anyhow::{bail, Context, Result};
-use ed25519_dalek::VerifyingKey;
+use fast_wallet_scanner_core::scanpack::VerifyingKey;
 use fast_wallet_protocol::{HpkePrivateKey, Network as ProtocolNetwork, SigningKeyMaterial};
 use fast_wallet_scanner_core::{
     dispatch_pending_notifications, BlockSource, CuprateHttpMempoolSource, EncryptedJsonFileStore,

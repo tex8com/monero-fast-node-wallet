@@ -27,7 +27,7 @@ class DesktopSecurityGateTests(unittest.TestCase):
     def setUpClass(cls):
         cls.base_temp = tempfile.TemporaryDirectory(prefix="mfw-security-test-base-")
         cls.base = Path(cls.base_temp.name)
-        folders = PINS.CRYPTO_CRATES | PINS.TOR_CRATES | {"glib-0.18.5", "tor-dirmgr-0.47.0", "tor-dirmgr-0.44.0"}
+        folders = {name + "-0.44.0" for name in PINS.SERVER_TOR} | PINS.CRYPTO_CRATES | PINS.TOR_CRATES | {"glib-0.18.5", "tor-dirmgr-0.47.0", "tor-dirmgr-0.44.0"}
         for name in folders:
             shutil.copytree(REPO / "third_party" / name, cls.base / "third_party" / name)
         for relative in PINS.MANIFEST_PINS:
@@ -158,6 +158,15 @@ sys.exit(int(os.environ.get('FAKE_AUDIT_EXIT', '0')))
 
     def test_tor_source_tampering_fails(self):
         self.change("third_party/tor-llcrypto-0.47.0/src/pk/rsa.rs")
+        self.run_gate(False)
+
+    def test_node_rsa_adapter_tampering_fails(self):
+        self.change("third_party/tor-llcrypto-0.44.0/src/pk/rsa.rs")
+        self.run_gate(False)
+
+    def test_node_rsa_downgrade_fails(self):
+        self.change("node/mfn-monero-fast-node/Cargo.lock",
+                    'name = "rsa"\nversion = "0.10.0"', 'name = "rsa"\nversion = "0.9.10"')
         self.run_gate(False)
 
     def test_node_directory_manager_tampering_fails(self):

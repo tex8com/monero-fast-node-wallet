@@ -18,12 +18,13 @@ class VerificationError(Exception):
 
 
 MANIFEST_PINS = {
+    "third_party/tor-server-0.44.0.json": "0e7aef244b0f71a8488f0e34c36a9bdddfbf80cc28800c199c501ea6324836ac",
     "third_party/tor-dirmgr-0.44.0.json": "d91db08f4efde5e2fc0e02cb8874cd2101e0e3270b09d1513349a26b4eb1268b",
     "third_party/tor-dirmgr-0.47.0.json": "1b9e04e0a871026615240d13296d85ca3d441a77a8829be88ce5c7c4a6e07397",
     "third_party/glib-backport/upstream.json":
         "7a004b5392875ca3f0f9f90ae11fdf7baa3056941981eead92e33bb899ea034e",
     "third_party/crypto-bigint-migration/VENDOR-SOURCES.json":
-        "c5e33916d9908a50bb5e0ce6d1872767f5e2cf9afd398e64308ab83cf94896cc",
+        "ba87af0f4fb14c872ff1973fb70902d334900d179c9b9479ebf61fa6bdcf815f",
     # Reviewed after the final client-only, Windows/MSVC-vendored OpenSSL change.
     "third_party/tor-rsa-client/patched-files.sha256.json":
         "6e68dc466e44359ba890bc70100fcb8e2f1e9b38146297cc87f77a49df52ed46",
@@ -47,8 +48,9 @@ DESKTOP_PATCHES = CRYPTO_PATCHES | {
     ("tor-key-forge", "0.47.0"), ("tor-cert", "0.47.0"),
     ("tor-netdoc", "0.47.0"), ("ssh-key-fork-arti", "0.6.7"),
 }
+SERVER_TOR = {"tor-llcrypto", "tor-key-forge", "tor-keymgr"}
 PRODUCT_ROOTS = {
-    "node/mfn-monero-fast-node": CRYPTO_PATCHES | {("tor-dirmgr", "0.44.0")},
+    "node/mfn-monero-fast-node": CRYPTO_PATCHES | {(name, "0.44.0") for name in SERVER_TOR | {"tor-dirmgr"}},
     "backend/mfw-claim-relay": CRYPTO_PATCHES,
     "backend/notification-registration-adapter": CRYPTO_PATCHES,
     "backend/notification-gateway": CRYPTO_PATCHES,
@@ -170,6 +172,10 @@ def verify_vendor_sources(repo):
                            manifests["third_party/tor-dirmgr-0.47.0.json"]["files"])
     checked += check_files(repo / "third_party/tor-dirmgr-0.44.0",
                            manifests["third_party/tor-dirmgr-0.44.0.json"]["files"])
+    server = manifests["third_party/tor-server-0.44.0.json"]
+    require(set(server) == {name + "-0.44.0" for name in SERVER_TOR}, "server Tor crates changed")
+    for name, entry in server.items():
+        checked += check_files(repo / "third_party" / name, entry["files"])
     return checked
 
 
@@ -238,10 +244,14 @@ def verify_product_locks(repo):
                 require([p for p in packages if p["name"] == name] == [expected],
                         "unexpected SQLite dependency in " + relative)
         crypto = [p for p in packages if p["name"] == "crypto-bigint"]
-        require(len(crypto) == 1 and crypto[0]["version"] == "0.7.10"
-                and crypto[0].get("source") == REGISTRY
-                and crypto[0].get("checksum") == CRYPTO_BIGINT_SHA256,
-                "product requires the unchanged registry crypto-bigint 0.7.10: " + relative)
+        version, checksum = "0.7.10", CRYPTO_BIGINT_SHA256
+        if relative == "node/mfn-monero-fast-node":
+            version, checksum = "0.7.11", "914c195c4d7fbc5ed7f88d14cbf85914d5c664967658d43404b263913a477e82"
+            rsa = dict(name="rsa", version="0.10.0", source=REGISTRY,
+                       checksum="23e77fd77e0dea28b3011fd62d15445b7de7959333b0276d930e03be0f755699")
+            require([p for p in packages if p["name"] == "rsa"] == [rsa], "unexpected MFN RSA dependency")
+        require(crypto == [dict(name="crypto-bigint", version=version, source=REGISTRY, checksum=checksum)],
+                "unexpected registry crypto-bigint in " + relative)
         patches = manifest_patch_paths(manifest)
         for name, version in source_packages:
             found = [p for p in packages if p["name"] == name and p["version"] == version]

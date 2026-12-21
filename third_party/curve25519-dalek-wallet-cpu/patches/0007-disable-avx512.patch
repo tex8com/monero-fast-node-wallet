@@ -1,0 +1,49 @@
+From 01f6e6b83559477a2a0a87ef6d323a790ab15dc3 Mon Sep 17 00:00:00 2001
+From: TEX8 dependency builder <dependency-builder@invalid>
+Date: Mon, 21 Dec 2026 18:09:49 -0500
+Subject: [PATCH] Disable wallet AVX-512 dispatch on all toolchains
+ (RUSTSEC-2026-0620)
+
+---
+ curve25519-dalek/build.rs   | 10 +---------
+ curve25519-dalek/src/lib.rs |  3 +++
+ 2 files changed, 4 insertions(+), 9 deletions(-)
+
+diff --git a/curve25519-dalek/build.rs b/curve25519-dalek/build.rs
+index e129c57..169480e 100644
+--- a/curve25519-dalek/build.rs
++++ b/curve25519-dalek/build.rs
+@@ -41,15 +41,7 @@ fn main() {
+     }
+ 
+     let rustc_version = rustc_version_meta.semver;
+-    let avx512_stable =
+-        rustc_version.major > 1 || (rustc_version.major == 1 && rustc_version.minor >= 89);
+-    if avx512_stable {
+-        println!("cargo:rustc-cfg=curve25519_dalek_avx512_stable");
+-    }
+-    if avx512_stable || rustc_version_meta.channel == rustc_version::Channel::Nightly {
+-        println!("cargo:rustc-cfg=curve25519_dalek_avx512");
+-    }
+-
++    // RUSTSEC-2026-0620: keep the existing AVX2 and serial dispatch only.
+     if rustc_version.major == 1 && rustc_version.minor <= 64 {
+         // Old versions of Rust complain when you have an `unsafe fn` and you use `unsafe {}` inside,
+         // so for those we want to apply the `#[allow(unused_unsafe)]` attribute to get rid of that warning.
+diff --git a/curve25519-dalek/src/lib.rs b/curve25519-dalek/src/lib.rs
+index c4f227a..6749b32 100644
+--- a/curve25519-dalek/src/lib.rs
++++ b/curve25519-dalek/src/lib.rs
+@@ -54,6 +54,9 @@
+ // External dependencies:
+ //------------------------------------------------------------------------
+ 
++#[cfg(any(curve25519_dalek_avx512, curve25519_dalek_avx512_stable))]
++compile_error!("Wallet builds forbid the AVX-512 backend (RUSTSEC-2026-0620)");
++
+ #[cfg(feature = "alloc")]
+ #[allow(unused_imports)]
+ #[macro_use]
+-- 
+2.54.0 (Apple Git-157)
+

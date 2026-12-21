@@ -3,6 +3,15 @@
 # newly introduced secret anywhere else still fails the scan.
 [allowlist]
 paths = [
+  # Original Arti test vectors and dummy key names, hash-pinned in tor-server-0.44.0.json.
+  '''(^|/)third_party/tor-keymgr-0\.44\.0/src/key_specifier\.rs$''',
+  '''(^|/)third_party/tor-keymgr-0\.44\.0/testdata/dsa_openssh\.private$''',
+  '''(^|/)third_party/tor-keymgr-0\.44\.0/testdata/ed25519_expanded_openssh\.private$''',
+  '''(^|/)third_party/tor-keymgr-0\.44\.0/testdata/ed25519_expanded_openssh_bad\.private$''',
+  '''(^|/)third_party/tor-keymgr-0\.44\.0/testdata/ed25519_openssh\.private$''',
+  '''(^|/)third_party/tor-keymgr-0\.44\.0/testdata/ed25519_openssh_bad\.private$''',
+  '''(^|/)third_party/tor-keymgr-0\.44\.0/testdata/x25519_openssh\.private$''',
+  '''(^|/)third_party/tor-keymgr-0\.44\.0/testdata/x25519_openssh_unknown_algorithm\.private$''',
   '''(^|/)third_party/monero-gui/monero/''',
   '''(^|/)tools/mfw-miner/tools/xmrig-cpu-testbench/''',
   '''(^|/)tools/community-harrier-testbench/''',

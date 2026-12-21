@@ -15,7 +15,7 @@ use cuprate_types::{
     rpc::{BlockOutputIndices, TxOutputIndices},
     BlockCompleteEntry, PrunedTxBlobEntry, TransactionBlobs,
 };
-use ed25519_dalek::VerifyingKey;
+pub use ed25519_dalek::VerifyingKey;
 use scanpack_format::{
     load_verified_manifest, load_verified_manifest_generation, load_verified_status,
     verify_pack_file, VerifiedManifest, VerifiedStatus,

@@ -1,0 +1,99 @@
+{
+  "tor-llcrypto-0.44.0": {
+    "archive_sha256": "4ef0e63e805e9c1da61511a93eca502dc29bcb0b8635e9668ec750b63a1e53a1",
+    "changed_files": [
+      "Cargo.toml",
+      "src/pk/rsa.rs"
+    ],
+    "files": {
+      "Cargo.toml": "fa6045bd9daf6b230b4c4282119edad7c7da0905d9356ca1f5e92ce8ff812e41",
+      "README.md": "ab3c1343d0baeb7f9f9c73b3ca416f7414d268b966970d3be47789dadf0bce0d",
+      "semver.md": "4733820fe8067c207e0d48cd931d27354508ea2a389aa9371f5729a9b4ccdb40",
+      "src/cipher.rs": "f0dc0f2ddcd9f4c4cad1cc384f0c31fed2623ebae444d5d789cee2ef121015ce",
+      "src/d.rs": "7056bf5a88f769e51be63deb666296a26509097256ab5dc2c1c3372a43afc06a",
+      "src/lib.rs": "22a8f31a99fb5d36c18f6b687f044849eb7399a0bea702e8c903ecb6672de630",
+      "src/pk/ed25519.rs": "fc7a86de282281a3f2f4a730850c0a8c5f7f51b07186369fb2e23cb9a288b9b5",
+      "src/pk/keymanip.rs": "e52239e37fd1080c457a54abba6e78e89d615f0f3d75ab43292bc51bfa2de4d4",
+      "src/pk/rsa.rs": "48a445b58a7cda3e0736ce781ba05889b545c51d41a4c9058ca5dcdf2e810fc9",
+      "src/pk.rs": "c7d9271288bcb876d590b9b2c9b802f64e512b4d632431ea72668c88ac5907c2",
+      "src/rng.rs": "980b761503e72e098b114da47eee72de943a769d412579701f1af6b9e1f6a06e",
+      "src/traits.rs": "f82c55150509dcfcd6f370356387add7c1a4e74f4490545b9fff079624afa4bd",
+      "src/util/ct.rs": "84d660cdaa3c927d64b354a8ebe51e1c3d4ad9ad1baec692f1a2e0d1e44c6d48",
+      "src/util/rng.rs": "f28b953ebc71592436d8d6697473d3695bd2cab830d590f7e77cfc1f46b0be85",
+      "src/util.rs": "599730dbaa53b0b397c1c0c34aa9fdfa5319d48f3518920eb586b7f5254b1894",
+      "testdata/tor.der": "983ea50a85f233ecccd678eb89fa9ea39a9c46fc2e67270a42299be1229f9952",
+      "testdata/tpo.der": "a0f915e5b78302d4713bb236f6e1d1e22c54f1590949535b81458f7474e2b0bd",
+      "tests/misc.rs": "1e15403a9e26776aec27735335de896b15a1084fb2bf2ff4f2ab48dc24fcd64a",
+      "tests/testvec.rs": "2b4729be8284d9c58839651675877c338661658d3f7ddac61b07da12863a6d08"
+    }
+  },
+  "tor-key-forge-0.44.0": {
+    "archive_sha256": "30f83389917e9908c43457c80d0b982ba6dcd3e6ea36a37b29167b7619d9eaa3",
+    "changed_files": [
+      "Cargo.toml",
+      "src/ssh.rs"
+    ],
+    "files": {
+      "Cargo.toml": "f34977599e3b604707dba5d6a4e90c05143387fab0c41037968581ba73b04ead",
+      "README.md": "6fb654452c94f4f3b59e278d37024d7c374c9b980908fc161235c2a245a7545d",
+      "src/certs.rs": "55113c87dbbb86502cea76ff65389ac4d40a0190282206c2f7c09915b5924440",
+      "src/err.rs": "3cbce1b8952cb9fc8b979aaf9eefa72455e248333ad10f2c0846f75a92ed9c3b",
+      "src/key_type.rs": "85c4cb22d21b9516214147fd5c3531c6f18587d5dd5d8f55e1891edb35889ca9",
+      "src/lib.rs": "d61d2da45b7d45551381e541f192c217acb7bb8fd9d0db7bf1ee2ebf945def03",
+      "src/macros.rs": "368d1deac0b3d701fa907ee6a643e71e529afb3fa38a10bcfc497caaaeeb5031",
+      "src/ssh.rs": "f828cd027b01bd1cfccfb25275441b2cff16004050d30317a4b0dc104bb5be1f",
+      "src/traits.rs": "ff8e5f06737a13d6a0f9ba59e3c78f0ca675962033d4daefab045719ee3ce15f"
+    }
+  },
+  "tor-keymgr-0.44.0": {
+    "archive_sha256": "5c7c18fb26d112c6022b7d1de558a4045b574fecfa1c504045145d8e1a9dc01a",
+    "changed_files": [
+      "Cargo.toml"
+    ],
+    "files": {
+      "Cargo.toml": "8af3c54702a7ffca66a98aeaad6d09af7aee9af1ce1e354fbf46a155fa728e9b",
+      "README.md": "646861f5946d43d67dccbd6040ff08d9c2151c364987a90df0f1e3bcdabcb02e",
+      "src/arti_path.rs": "7c8f640c6e1ca6445dfbd315a690d3b48d33120c776bc0329c125b8332b234b7",
+      "src/config.rs": "bb16e880755d7d26c65af270fa7801c8518b912c5a3a8fa5f38a34bf96fa0905",
+      "src/dummy.rs": "9c3f1e6ef1cf9cf1d0cdca24b619ca1e616321fa8419a8806db4c964610e39f8",
+      "src/err.rs": "2bfa02c576fac9cdbbe02fb3ffdf296d224fb85075b5ed297d2fcda3e456b32e",
+      "src/key_specifier/derive.rs": "2894c23de326a4c3b2a197372970eb4d5c4d5c57dab240aefe2d7260dd836776",
+      "src/key_specifier.rs": "3a0c373d16d24a7e74ab0bf64ba404618ec885694fb20034409f9f13026450ee",
+      "src/keystore/arti/certs.rs": "586b086d280863b91249fff2f857d2d8c6914e8553e17cbfb7251e60e6f3dca5",
+      "src/keystore/arti/err.rs": "d9bf0af150962ae595e6f9f53fd6fcae50f779e22b219cdfa8e62bff9c213248",
+      "src/keystore/arti/ssh.rs": "4c891e2cf1ad1f0aabcbc020f6574f06396b9a6ec371aad996547199a1803944",
+      "src/keystore/arti.rs": "bf575c7de912920f85e050c3331dda64ff80890406b8f6ba6505ba9ee1df0825",
+      "src/keystore/ctor/client.rs": "772f45c5abcef6d5492a1288b3927f9fa82e31039a8bb4391bd417109fca0d38",
+      "src/keystore/ctor/err.rs": "08e26984e64de67bc260061385a700ea59fdacc5205fc9d7dc0d3da83dc26fa1",
+      "src/keystore/ctor/service.rs": "a03c7cc180ac6e418924d089a62531440a12a620438be8b1fcd4d17497752796",
+      "src/keystore/ctor.rs": "3d9fe50494f062629c11982121288c64609f818334b9abc1e5a166e870453df4",
+      "src/keystore/ephemeral/err.rs": "a2985bfed13959a7d652fdfa8e0a842c75497cd475ddf680726bcc6f5f9a2716",
+      "src/keystore/ephemeral.rs": "3b8cbff40a3ad8412cea8a5cb27947a7ef63676027ff48f76615311112fb2ddc",
+      "src/keystore/fs_utils.rs": "7a8f1f1bbe7120d20c7305eb08c53de639592259dc7610883fdc10ef34cfad86",
+      "src/keystore.rs": "8f26eeac3a675044fd6b6271397154ed58563488e4e266019fdee5da364f2526",
+      "src/lib.rs": "9aece371a729eef60c9b0e810550494689ba0455176f025972062232ff65e151",
+      "src/mgr.rs": "cf9cd9872c5244dfd624ec80f37b4c984ec008be569343f01ae029439625b9a1",
+      "src/raw.rs": "f498d916f9fcb1f68578d7f034e87bac54a1253be1597c3d4004d2255eac06a9",
+      "src/test_utils.rs": "c1754c11423d7749d209492790e7114529ef796646871044aaf6f0efbbea37e8",
+      "testdata/alice.auth_private": "9d54a7813d2f64d4a8ebe4bcf2a94cf70132d4f2c923a01d72d5342d2aac2dde",
+      "testdata/bob.auth_private": "55f9ea408c0354fecadb7fd0e7a2634a8ae66c5af27ad750f22f5d1c4033a7c1",
+      "testdata/carol.auth_private": "9e431dba5cdfab7c54ddfdd367d07803504165c282cf9b97982cf3ca7486013f",
+      "testdata/dan.auth_private": "fa5a0edc10b511b847b80d40ed62eb58ffdbe1ce8566574a5a6fb4146e1bdd2f",
+      "testdata/dsa_openssh.private": "be8473d6e1fdefa6cb778e80613281b81e1cf4ed53860cbf1624abe1ae6d2f05",
+      "testdata/ed25519_expanded_openssh.private": "ae18eb989e3841b40bc79f155edcd551752efedd651f4f60af1eea6e310be4ec",
+      "testdata/ed25519_expanded_openssh.public": "a558396645c45b4bc0e1de6a29942a04099458e4925f19c81f0f59561638e86d",
+      "testdata/ed25519_expanded_openssh_bad.private": "c981ea32104357cad6aa2748f74a5ff0c806d30022b9ef9a80289b72aa1c6a58",
+      "testdata/ed25519_openssh.private": "2f9b86733e7312d2f5a03aca57c9e2d82d0f84caa71693101efd6e48b4d11d86",
+      "testdata/ed25519_openssh.public": "3b1a9e54eaa31ac958423221c35742dace0ec118098e8ba0c399250101c59293",
+      "testdata/ed25519_openssh_bad.private": "121887d80634440f216f1725fb3da97606c4609736178a52455c1ea0d25c46c7",
+      "testdata/ed25519_openssh_bad.public": "1a9a4a39c6c2559351028e52ba9248f4897c2a5d519ed721c86241c00293194c",
+      "testdata/tor-service/hostname": "959757760483c1cc07a5b9cc6f3bd029e636a9d1915dd07d71a4aace65683e8b",
+      "testdata/tor-service/hs_ed25519_public_key": "74194c6c23bf7c5e4ca264a3886f859ee43cf03ac85507ae6a95890dab580c89",
+      "testdata/tor-service/hs_ed25519_secret_key": "cbecf192e58f206f52e07670816fc0ba7053c019c1de2fae091db906de73ce09",
+      "testdata/x25519_openssh.private": "62c529cfab621ca1ec89cf9d8d01f25a53eab5c88453c66aa43ef7a5aa9ae2fe",
+      "testdata/x25519_openssh.public": "6a6821b42d3b97093e704f3b5b655f7eead88959f0db3de862df2cb21bd398cb",
+      "testdata/x25519_openssh_unknown_algorithm.private": "3791e8899beef304d97586f538ab44f39d35e5449e1d867b7b6f267d608cf7f7",
+      "testdata/x25519_openssh_unknown_algorithm.public": "e32db07a7292a9cf676d0e001889b8185f9098dfda94efe0bcc7eb58a328ecbc"
+    }
+  }
+}

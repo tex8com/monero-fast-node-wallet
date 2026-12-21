@@ -177,7 +177,7 @@ bytes                 = { version = "1", default-features = false }
 cfg-if                = { version = "1", default-features = false }
 clap                  = { version = "4", default-features = false }
 chrono                = { version = "0.4", default-features = false }
-crypto-bigint         = { version = "=0.7.10", default-features = false }
+crypto-bigint         = { version = "=0.7.11", default-features = false }
 crossbeam             = { version = "0.8", default-features = false }
 const_format          = { version = "0.2", default-features = false }
 curve25519-dalek      = { version = "4", default-features = false }
@@ -477,9 +477,12 @@ non_camel_case_types = "deny"
 # missing_copy_implementations = "deny"
 
 [patch.crates-io]
+tor-keymgr = { path = "../../third_party/tor-keymgr-0.44.0" }
+tor-key-forge = { path = "../../third_party/tor-key-forge-0.44.0" }
+tor-llcrypto = { path = "../../third_party/tor-llcrypto-0.44.0" }
 # Match the claim relay SQLite ABI while retaining the server-capable Tor stack.
 tor-dirmgr = { path = "../../third_party/tor-dirmgr-0.44.0" }
-# Reviewed API adapters delegate arithmetic to upstream crypto-bigint 0.7.10.
+# Reviewed API adapters delegate arithmetic to upstream crypto-bigint 0.7.11.
 dalek-ff-group-04 = { package = "dalek-ff-group", path = "../../third_party/dalek-ff-group-0.4.6" }
 dalek-ff-group-05 = { package = "dalek-ff-group", path = "../../third_party/dalek-ff-group-0.5.0" }
 minimal-ed448 = { path = "../../third_party/minimal-ed448-0.4.2" }

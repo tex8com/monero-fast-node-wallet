@@ -16,7 +16,7 @@ cuprate-fixed-bytes = { path = "../../../node/mfn-monero-fast-node/types/fixed-b
 cuprate-rpc-types = { path = "../../../node/mfn-monero-fast-node/rpc/types", features = ["epee", "serde"] }
 cuprate-types = { path = "../../../node/mfn-monero-fast-node/types/types", features = ["epee", "json", "rpc", "serde"] }
 curve25519-dalek = { version = "4", default-features = false, features = ["alloc", "zeroize"] }
-ed25519-dalek = "2"
+ed25519-dalek = "=3.0.0"
 hex = "0.4"
 http = "1"
 libc = "0.2"

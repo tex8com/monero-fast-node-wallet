@@ -59,7 +59,7 @@ optional = true
 default-features = false
 
 [dependencies.crypto-bigint]
-version = "=0.7.10"
+version = ">=0.7.10, <=0.7.11"
 features = ["subtle",
     "rand_core",
     "hybrid-array",

@@ -1,9 +1,9 @@
 # MFW Tor client-only RSA backend
 
 This is a deliberately client-only fork of four Arti 0.47.0 crates and the SSH 0.6.7 codec. It removes
-RustCrypto `rsa` from the desktop client's dependency graph; it does not pretend
-that RUSTSEC-2023-0071 has an upstream fixed release. The upstream advisory says
-there is no patched version:
+RustCrypto `rsa` from the desktop client's dependency graph. The separate MFN
+server uses the patched release 0.10.0 through the Arti 0.44 adapters documented
+in `../tor-server-0.44.0.md`. See the upstream advisory at
 https://rustsec.org/advisories/RUSTSEC-2023-0071.html
 
 `upstream.json` pins every original crates.io archive by its published SHA-256,

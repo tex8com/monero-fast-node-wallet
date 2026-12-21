@@ -97,7 +97,7 @@ tower-http            = { workspace = true, features = ["limit", "compression-gz
 tracing-appender      = { workspace = true }
 tracing-subscriber    = { workspace = true, features = ["std", "fmt", "default"] }
 tracing               = { workspace = true, features = ["default"] }
-ed25519-dalek         = { version = "2" }
+ed25519-dalek         = { version = "=3.0.0" }
 fs2                   = { version = "0.4" }
 libc                  = { version = "0.2" }
 scanpack-format       = { path = "../../../../native/scanpack-format" }

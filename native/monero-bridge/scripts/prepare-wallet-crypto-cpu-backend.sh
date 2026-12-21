@@ -9,7 +9,7 @@ wallet_cpu_package_dir="${wallet_cpu_repo_root}/third_party/curve25519-dalek-wal
 wallet_cpu_lock="${wallet_cpu_package_dir}/upstream.lock"
 wallet_cpu_series="${wallet_cpu_package_dir}/series"
 wallet_cpu_checkout_script="${wallet_cpu_script_dir}/checkout-pinned-source.sh"
-wallet_cpu_source_dir="${MONERO_WALLET_DALEK_SOURCE_DIR:-${wallet_cpu_repo_root}/build/curve25519-dalek-wallet-cpu}"
+wallet_cpu_source_dir="${MONERO_WALLET_DALEK_SOURCE_DIR:-${wallet_cpu_repo_root}/build/curve25519-dalek-wallet-cpu-v2}"
 
 wallet_cpu_lock_value() {
   local key="$1"

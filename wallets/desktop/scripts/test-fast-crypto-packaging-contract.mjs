@@ -154,7 +154,7 @@ test('the optimized Dalek dependency is pinned and every ordered patch exists', 
   );
   assert.match(
     dalekLock,
-    /^patched_crate_tree=ab74e47faf40dce292977c1ef1f22949d65ae68f$/m,
+    /^patched_crate_tree=09b092767254f372015b2ae6c0d31123ade5b792$/m,
   );
   for (const patch of listedPatches(dalekSeries)) {
     assert.equal(existsSync(resolve(dalekPackage, patch)), true, `missing ${patch}`);

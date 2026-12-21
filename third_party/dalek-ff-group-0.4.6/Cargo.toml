@@ -60,7 +60,7 @@ name = "dalek_ff_group"
 path = "src/lib.rs"
 
 [dependencies.crypto-bigint]
-version = "=0.7.10"
+version = ">=0.7.10, <=0.7.11"
 features = ["subtle","zeroize"]
 default-features = false
 

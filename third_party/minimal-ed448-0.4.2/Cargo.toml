@@ -52,7 +52,7 @@ name = "minimal_ed448"
 path = "src/lib.rs"
 
 [dependencies.crypto-bigint]
-version = "=0.7.10"
+version = ">=0.7.10, <=0.7.11"
 features = ["subtle","zeroize"]
 default-features = false
 

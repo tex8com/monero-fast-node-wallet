@@ -1,5 +1,5 @@
 {
-  "strategy": "API adapters to unmodified official crypto-bigint 0.7.10; no arithmetic backport",
+  "strategy": "API adapters to unmodified official crypto-bigint 0.7.10 (MFN 0.7.11); no arithmetic backport",
   "crates": [
     {
       "crate": "dalek-ff-group-0.4.6",
@@ -8,7 +8,7 @@
         {
           "path": "Cargo.toml",
           "upstream_sha256": "eb32731a4864a799df59d65816142cd9ad62116d63a40d744cb55f20d0beee6c",
-          "modified_sha256": "cd9caa9985b218ab1c4545237c102cbf08e4daab88f7cb4f2c74c742a476c231"
+          "modified_sha256": "ea6f68ca1e428f3ca8f058bcc3017c04c1d72e0fea06360717183bbf1d432f0f"
         },
         {
           "path": "src/field.rs",
@@ -17,7 +17,7 @@
         }
       ],
       "files_sha256": {
-        "Cargo.toml": "cd9caa9985b218ab1c4545237c102cbf08e4daab88f7cb4f2c74c742a476c231",
+        "Cargo.toml": "ea6f68ca1e428f3ca8f058bcc3017c04c1d72e0fea06360717183bbf1d432f0f",
         "Cargo.toml.orig": "ee06d2a81094a036ac3f605ff5a6c6b35b3b8a26a243311424b0e1a35ae63192",
         "LICENSE": "ee5bb025ab8b192a12317a5bc18c934f363d9675a6c6b7d4aa0e872f56c468a8",
         "README.md": "dd97f6b63d2e2497d8301a655eaad4fb994dc12570879eea07be0e6fbc3c7824",
@@ -34,7 +34,7 @@
         {
           "path": "Cargo.toml",
           "upstream_sha256": "f0e30725e48ba0d0b4006ad539cc5b371abcdb0d511702c17a4237b89ac0525c",
-          "modified_sha256": "34b5147a7cf1214a2876a2e6dd64e762eda8ae11f85d8324a51ec16157c76d16"
+          "modified_sha256": "1a720be5c388a5f96c33c084a9b4f0b0c9a280f30b547b20c32119f52e7c6279"
         },
         {
           "path": "src/field.rs",
@@ -46,7 +46,7 @@
         ".cargo_vcs_info.json": "9904c602345c74262df8236ff2e5bf6eb73f0aa58bc1a6f980185ea235e38d02",
         ".gitignore": "c97ecfda4d205190b973232dcfdb0c29748521c2534dd866bcc782f30b086738",
         ".rustfmt.toml": "4d0c3eb2257c359d1e37209769ed93c5a6e9e771b714f41c395f415c6f0d3282",
-        "Cargo.toml": "34b5147a7cf1214a2876a2e6dd64e762eda8ae11f85d8324a51ec16157c76d16",
+        "Cargo.toml": "1a720be5c388a5f96c33c084a9b4f0b0c9a280f30b547b20c32119f52e7c6279",
         "Cargo.toml.orig": "e79a02352ac65f700f0daa5091ff669ce64618cbab49bd178d7a0eab1a777e0b",
         "LICENSE": "4039f08067700fd340c67acf0fb8957a9a002c12b6d5000680b8ed59f86c5e52",
         "README.md": "27f87587dac84d7349794152b126b448fc0d48258759e6d0fde23b09c4430e58",
@@ -64,7 +64,7 @@
         {
           "path": "Cargo.toml",
           "upstream_sha256": "f5714c3a336978aaef56e1f88ad12edf9d702d52c2f13b389382fcb7ea80ce32",
-          "modified_sha256": "dbaa9e710b2d934e179d50ae07299dbf9c5e386fcd4a0747d33e839e76b6c490"
+          "modified_sha256": "51ca62edd6775d2a2006a98561a8be85dea014ea488cfe3e4219cbadf6fb800e"
         },
         {
           "path": "src/backend.rs",
@@ -89,7 +89,7 @@
       ],
       "files_sha256": {
         ".cargo_vcs_info.json": "dd3240f7ff41b408e34a3bf47a29ecf6c5e141a49956f25e24cb94a210d3de37",
-        "Cargo.toml": "dbaa9e710b2d934e179d50ae07299dbf9c5e386fcd4a0747d33e839e76b6c490",
+        "Cargo.toml": "51ca62edd6775d2a2006a98561a8be85dea014ea488cfe3e4219cbadf6fb800e",
         "Cargo.toml.orig": "fcdcdc3a6ed11c30f53932f9fec56e68e60ce1fcd3b08b3fbebc7a0400ee8591",
         "LICENSE": "4039f08067700fd340c67acf0fb8957a9a002c12b6d5000680b8ed59f86c5e52",
         "README.md": "bee8cbd8325f453268ae4f464cd1af8d09821e8e8970747885d8144fcac94e1e",
@@ -109,7 +109,7 @@
         {
           "path": "Cargo.toml",
           "upstream_sha256": "628152adfeacdbe29dc7720bddf5f15e3603ed4b7fbce6acdbf247caf94fe06f",
-          "modified_sha256": "e237c7332a0fcadd0090e393f8ef639b76d7dfd87f64b5562a3b75af34373c49"
+          "modified_sha256": "9998de22158581aa01efeda64eeb74dc8b14f7845b60c273d176470f11352d58"
         },
         {
           "path": "src/hash_to_point.rs",
@@ -118,7 +118,7 @@
         }
       ],
       "files_sha256": {
-        "Cargo.toml": "e237c7332a0fcadd0090e393f8ef639b76d7dfd87f64b5562a3b75af34373c49",
+        "Cargo.toml": "9998de22158581aa01efeda64eeb74dc8b14f7845b60c273d176470f11352d58",
         "LICENSE": "75ff6ebeeeba74b270b24fd97ef4a8144f38b2e62fce506d33d23a63123424c0",
         "README.md": "45bbb55bc4b06c706a07fae0dba92110cb28702280d8af1e477c613d53f4d326",
         "src/hash_to_point.rs": "14c62f5e861e51f85761c127aed10e1a3e6e64dc625797a098b64e467b76e892",
@@ -135,7 +135,7 @@
         {
           "path": "Cargo.toml",
           "upstream_sha256": "ae28aa3db758a5b18bf9e4b1253082b2503067f41be65e0bf3dc89917fda3f76",
-          "modified_sha256": "fd80298f1ee83f6ec5da2044181fb23d5cdff69b59514377f83b9032688f9b5a"
+          "modified_sha256": "66d2b885cbd2f1ff8b3f547b748c8071266cd10d0ed62bef7a4ce4c6fdf1d107"
         },
         {
           "path": "src/bigint.rs",
@@ -166,7 +166,7 @@
       "files_sha256": {
         ".cargo_vcs_info.json": "74b6e164fec5005e4ab2780220a4137f13b2363b7f2997b06c5e54b77204ddb4",
         "CHANGELOG.md": "0b10798f0b729a76ffe1799c4ff8eb8264c784207150daac900e470a5d84b48a",
-        "Cargo.toml": "fd80298f1ee83f6ec5da2044181fb23d5cdff69b59514377f83b9032688f9b5a",
+        "Cargo.toml": "66d2b885cbd2f1ff8b3f547b748c8071266cd10d0ed62bef7a4ce4c6fdf1d107",
         "Cargo.toml.orig": "580f6b2aacbaec0f3e208c62156c2f691c28d26024ff14bfd2b2079ed7dc7f75",
         "LICENSE-APACHE": "a9040321c3712d8fd0b09cf52b17445de04a23a10165049ae187cd39e5c86be5",
         "LICENSE-MIT": "d27687b51f2874822c1530976b7e837eac4f308d94bf3dd42047011b7d437b47",
