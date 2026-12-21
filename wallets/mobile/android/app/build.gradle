@@ -13,7 +13,8 @@ if (!moneroSkipGoogleServices &&
             "Product builds require android/app/google-services.json; without it Firebase App Check crashes during startup."
     )
 }
-if (googleServicesFile.exists() && !moneroSkipGoogleServices) {
+def enableGoogleServices = googleServicesFile.exists() && !moneroSkipGoogleServices
+if (enableGoogleServices) {
     apply plugin: "com.google.gms.google-services"
 }
 
@@ -312,6 +313,7 @@ android {
         // over the previous locally installed release.
         versionCode mobileAppVersionManifest.androidVersionCode as int
         versionName mobileAppVersionManifest.versionName
+        buildConfigField "boolean", "GOOGLE_SERVICES_ENABLED", enableGoogleServices.toString()
         // Privacy-filtered lifecycle diagnostics remain available in release
         // builds so field failures can be diagnosed. The separate transaction
         // audit can contain linkable wallet data and stays explicit opt-in.
