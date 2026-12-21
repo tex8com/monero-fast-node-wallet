@@ -8,7 +8,6 @@ const here = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = resolve(here, '..');
 const repoRoot = resolve(desktopRoot, '..', '..');
 const host = readFileSync(resolve(desktopRoot, 'src-tauri', 'src', 'lib.rs'), 'utf8');
-const app = readFileSync(resolve(desktopRoot, 'src', 'App.tsx'), 'utf8');
 const nativeWallet = readFileSync(
   resolve(desktopRoot, 'src-tauri', 'src', 'native_wallet.rs'),
   'utf8',
@@ -62,46 +61,37 @@ test('desktop exposes native companion priming on every ABI path and the bounded
   assert.match(nativeWallet, /restore_height: u64/);
 });
 
-test('Ledger signing incrementally verifies spend parity and rebuilds exactly once only on spend mismatch', () => {
+test('Ledger signing rejects mismatches without rebuilding or retrying', () => {
   const signing = rustFunction('synchronize_and_verify_ledger_signing_session');
-  const prime = signing.indexOf('prime_ledger_hardware_from_open_companion');
-  const refresh = signing.indexOf('synchronize_ledger_hardware_to_height');
-  const sharedState = signing.indexOf('ledger_signing_account_states_at_shared_height');
-  const identityMismatch = signing.indexOf('LedgerSigningAccountComparison::IdentityMismatch');
-  const spendMismatch = signing.indexOf('LedgerSigningAccountComparison::SpendStateMismatch');
-  const rebuild = signing.indexOf('.rebuild_hardware_wallet_cache_from_view_only');
-  assert.ok(prime >= 0 && refresh > prime);
-  assert.ok(sharedState > refresh);
-  assert.ok(identityMismatch > sharedState && identityMismatch < rebuild);
-  assert.ok(spendMismatch > identityMismatch && spendMismatch < rebuild);
-  assert.equal(
-    signing.match(/\.rebuild_hardware_wallet_cache_from_view_only/g)?.length,
-    1,
-  );
-  assert.match(signing, /safe_ledger_rebuild_restore_height\(source\.restore_height\)/);
-  assert.match(signing, /hardware-signing-cache-rebuild-started/);
-  assert.match(signing, /hardware-signing-cache-rebuild-complete/);
-  assert.match(signing, /after one safe rebuild/);
-  assert.match(signing, /connected Ledger does not match the selected wallet account/);
-
-  const restoreBoundary = rustFunction('safe_ledger_rebuild_restore_height');
-  assert.match(restoreBoundary, /restore_height\.unwrap_or\(0\)/);
-  assert.doesNotMatch(restoreBoundary, /filter\(/);
+  assert.match(signing, /LedgerSigningAccountComparison::IdentityMismatch => Err/);
+  assert.match(signing, /LedgerSigningAccountComparison::SpendStateMismatch => Err/);
+  assert.match(signing, /if viewing != signing \{\s*return Err/);
+  assert.match(signing, /pendingOutputKeyImageCount[\s\S]*?!= Some\(0\) \{\s*return Err/);
+  assert.doesNotMatch(signing, /rebuild_hardware_wallet_cache_from_view_only/);
 });
 
-test('spend parity is read only at one stable shared scan height', () => {
-  const shared = rustFunction('ledger_signing_account_states_at_shared_height');
-  assert.match(shared, /if companion_height < hardware_height/);
-  assert.match(shared, /synchronize_ledger_companion_to_height/);
-  assert.match(shared, /else if hardware_height < companion_height/);
-  assert.match(shared, /synchronize_ledger_hardware_to_height/);
-  assert.match(shared, /companion_after == companion_height/);
-  assert.match(shared, /hardware_after == hardware_height/);
-
-  const hardwareSync = rustFunction('synchronize_ledger_hardware_to_height');
-  const wait = hardwareSync.indexOf('height >= companion_height');
-  const stop = hardwareSync.indexOf('.stop_refresh(hardware_wallet_id)');
-  assert.ok(wait >= 0 && stop > wait, 'hardware refresh must stop before parity/rebuild');
+test('Ledger compares all accounts at the frozen companion height before resuming', () => {
+  const signing = rustFunction('synchronize_and_verify_ledger_signing_session');
+  let previous = -1;
+  for (const marker of [
+    '.stop_refresh(&companion_wallet_id)?',
+    'prime_ledger_hardware_from_open_companion(',
+    'if hardware_height != companion_height',
+    'ledger_signing_account_states(',
+    'compare_ledger_signing_account_state(',
+    'if viewing != signing',
+    'pendingOutputKeyImageCount',
+    'Ok(companion_height)',
+    '.start_refresh(&companion_wallet_id)',
+    'match verification',
+    'resume?;',
+    'Ok(verified_height)',
+  ]) {
+    const position = signing.indexOf(marker);
+    assert.ok(position > previous, marker);
+    previous = position;
+  }
+  assert.match(signing, /if hardware_height != companion_height \{\s*return Err/);
 });
 
 test('registered and legacy companion absence both fail closed before signing', () => {
@@ -119,14 +109,16 @@ test('registered and legacy companion absence both fail closed before signing', 
   assert.match(prepare, /synchronize_and_verify_ledger_signing_session/);
 });
 
-test('Ledger Fast account 1 uses its standard source for pre-send and post-send reconciliation', () => {
-  const send = app.slice(app.indexOf('function Send('), app.indexOf('function Receive('));
-  assert.match(
-    send,
-    /wallet\.role === 'fast' \? wallet\.sourceWalletId : wallet\.id/,
-  );
-  assert.doesNotMatch(send, /wallet\.kind === 'hardware'\s*&& wallet\.role !== 'fast'/);
-  assert.match(send, /sourceRegistrationId: ledgerSourceRegistrationId/);
+test('Ledger Fast uses its standard hardware source for preparation and commit', () => {
+  const physical = rustFunction('physical_registration_id');
+  assert.match(physical, /registration.kind == "hardware" && registration.role.as_deref\(\) == Some\("fast"\)/);
+  assert.match(physical, /\.source_wallet_id/);
+  const source = rustFunction('ledger_signing_source_registration');
+  assert.match(source, /physical_registration_id\(registration\)/);
+  assert.match(source, /wallet.id == source_id\s*&& wallet.kind == "hardware"\s*&& wallet.role.as_deref\(\).unwrap_or\("standard"\) == "standard"/);
+  assert.match(rustFunction('verified_registration_account_index'), /requested_account_index != expected_account_index \{\s*return Err/);
+  const commit = asyncRustCommand('commit_transaction');
+  assert.match(commit, /signing_source = ledger_signing_source_registration[\s\S]*ledger_hardware_session_key\(&signing_source.id\)/);
 });
 
 test('Ledger-backed MFW preparation never waits on the WebView IPC thread', () => {

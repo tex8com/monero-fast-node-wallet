@@ -122,7 +122,7 @@ test('A private key-image reconciliation defers public transport replacement', (
   // when that decision is false.
   assert.match(
     coordinator,
-    /const bool retainPublicTransport =\s*privateReconciliationActive \|\| preserveConfirmedTip;/,
+    /const bool retainPublicTransport =\s*localWalletFailure \|\| privateReconciliationActive \|\|\s*preserveConfirmedTip;/,
   );
   assert.match(
     coordinator,

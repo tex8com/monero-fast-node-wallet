@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdtemp, readdir, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {spawn} from 'node:child_process';
@@ -30,6 +30,7 @@ function run(command, args, env) {
 test('a post-scan Ledger failure retains only allow-listed partial metrics', async () => {
   const temporaryRoot = await mkdtemp(join(tmpdir(), 'tex8-reference-partial-'));
   const fakeRunner = join(temporaryRoot, 'safe-failure-runner.mjs');
+  await mkdir(reportRoot, {recursive: true});
   const before = new Set(await readdir(reportRoot));
   let createdReport;
   try {

@@ -57,7 +57,19 @@
         "restoreStart.ts",
         "vite-env.d.ts",
         "walletAddressRegistry.ts",
-        "walletDiagnosticTestbench.ts"
+        "walletDiagnosticTestbench.ts",
+        "FastWalletHostingPanel.tsx",
+        "FastWalletTestPushPanel.tsx",
+        "LanguageFlag.tsx",
+        "LedgerPreparationStatus.tsx",
+        "MfwResolverSettings.tsx",
+        "Vanity.tsx",
+        "i18n.lazy.generated.ts",
+        "mfwNameAutocomplete.ts",
+        "pushNotificationTest.ts",
+        "receiveAddressCatalog.ts",
+        "sendPlan.ts",
+        "sendSnapshotLoader.ts"
       ]
     },
     {
@@ -95,8 +107,8 @@
       ]
     },
     {
-      "id": "services",
-      "root": "services",
+      "id": "backend",
+      "root": "backend",
       "kind": "directory",
       "match": ".+",
       "entries": [
@@ -111,7 +123,9 @@
         "monero-news",
         "notification-gateway",
         "notification-registration-adapter",
-        "fast-wallet-scanner-core"
+        "fast-wallet-directory",
+        "mfw-claim-relay",
+        "mfw-vanity-service"
       ]
     },
     {
@@ -165,7 +179,17 @@
         "test-shared-block-range-contract.mjs",
         "test-strict-mainnet-sync-matrix-safety-contract.mjs",
         "test-sync-observability-contract.mjs",
-        "verify-official-ledger-cli-history.mjs"
+        "verify-official-ledger-cli-history.mjs",
+        "test-transaction-confirmations.mjs"
+      ]
+    },
+    {
+      "id": "services",
+      "root": "services",
+      "kind": "directory",
+      "match": ".+",
+      "entries": [
+        "payment-link-resolver"
       ]
     }
   ],
@@ -173,12 +197,12 @@
     {
       "id": "app-protection-and-vault",
       "targetV1": true,
-      "sources": ["packages/wallet-shared", "wallets/mobile/src/backend/AppSecurity.tsx", "wallets/desktop/src/App.tsx"]
+      "sources": ["packages/wallet-shared", "wallets/mobile/src/services/AppSecurity.tsx", "wallets/desktop/src/App.tsx"]
     },
     {
       "id": "wallet-lifecycle-and-payments",
       "targetV1": true,
-      "sources": ["native/monero-bridge", "third_party/monero-patches", "wallets/mobile/src/backend/WalletService.ts"]
+      "sources": ["native/monero-bridge", "third_party/monero-patches", "wallets/mobile/src/services/WalletService.ts"]
     },
     {
       "id": "accounts-subaddresses-receive",
@@ -238,7 +262,7 @@
     {
       "id": "signed-updates",
       "targetV1": true,
-      "sources": ["packages/app-update-core", "wallets/mobile/src/backend/AppUpdateService.ts", "wallets/desktop/src/appUpdate.ts"]
+      "sources": ["packages/app-update-core", "wallets/mobile/src/services/AppUpdateService.ts", "wallets/desktop/src/appUpdate.ts"]
     },
     {
       "id": "hardware-acceleration",
@@ -248,7 +272,7 @@
     {
       "id": "diagnostics-testbench-and-observability",
       "targetV1": true,
-      "sources": ["tools/wallet-testbench", "packages/wallet-shared/src/diagnosticTestbench.ts", "wallets/mobile/src/backend/WalletDiagnostics.ts"]
+      "sources": ["tools/wallet-testbench", "packages/wallet-shared/src/diagnosticTestbench.ts", "wallets/mobile/src/services/WalletDiagnostics.ts"]
     },
     {
       "id": "platform-packaging",
@@ -267,8 +291,8 @@
     {"id": "monero-wallet-engine", "source": "native/monero-bridge/cpp/WalletEngine.h"}
   ],
   "storageAuthorities": [
-    {"id": "mobile-wallet-registry", "source": "wallets/mobile/src/backend/WalletRegistry.ts"},
-    {"id": "mobile-fast-receive-registry", "source": "wallets/mobile/src/backend/FastReceiveRegistry.ts"},
+    {"id": "mobile-wallet-registry", "source": "wallets/mobile/src/services/WalletRegistry.ts"},
+    {"id": "mobile-fast-receive-registry", "source": "wallets/mobile/src/services/FastReceiveRegistry.ts"},
     {"id": "desktop-wallet-registry", "source": "wallets/desktop/src-tauri/src/wallet_registry.rs"},
     {"id": "desktop-secure-store", "source": "wallets/desktop/src-tauri/src/secure_store.rs"},
     {"id": "community-catalog-store", "source": "native/community-runtime-core"},

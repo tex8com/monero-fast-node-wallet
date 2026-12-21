@@ -45,10 +45,14 @@ function parseCsvRow(line) {
   return cells;
 }
 
-const reference = JSON.parse(readFileSync(resolve(evidence, 'reference.json'), 'utf8'));
+// A failed scan can report its stage without loading private account history.
+let reference;
+function requiredReference() {
+  return reference ??= JSON.parse(readFileSync(resolve(evidence, 'reference.json'), 'utf8'));
+}
 
 function rowsForAccount(accountIndex) {
-  const exportRecord = reference.official_transaction_exports.find(
+  const exportRecord = requiredReference().official_transaction_exports.find(
     record => String(record.account_index) === accountIndex,
   );
   assert.ok(exportRecord, `no official export for account ${accountIndex}`);
@@ -135,7 +139,7 @@ function expectedForAccount(accountIndex) {
 }
 
 function expectedBalanceForAccount(accountIndex) {
-  const account = reference.accounts.find(item => String(item.index) === accountIndex);
+  const account = requiredReference().accounts.find(item => String(item.index) === accountIndex);
   assert.ok(account, `no official account balance for account ${accountIndex}`);
   return atomicFromXmr(account.balance_xmr);
 }
@@ -308,7 +312,7 @@ function singleAccountReport(result) {
 }
 
 export function aggregateReport(account0, account1) {
-  const expectedTotal = atomicFromXmr(reference.balance_all_xmr);
+  const expectedTotal = atomicFromXmr(requiredReference().balance_all_xmr);
   const expectedAccountTotal = expectedBalanceForAccount('0') + expectedBalanceForAccount('1');
   assert.equal(expectedAccountTotal, expectedTotal,
     'official account 0 + account 1 balances do not reproduce the official total');
