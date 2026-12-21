@@ -1,5 +1,5 @@
-import {readFileSync} from 'fs';
-import {resolve} from 'path';
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
 
 const mobileRoot = resolve(__dirname, '..', '..', '..');
 const androidManifest = readFileSync(
@@ -61,9 +61,37 @@ const nativeSpec = readFileSync(
 );
 
 describe('mobile transport security contract', () => {
+  it('limits additional Android debug HTTP destinations to local Metro hosts', () => {
+    const debug = readFileSync(
+      resolve(
+        mobileRoot,
+        'android/app/src/debug/res/xml/network_security_config.xml',
+      ),
+      'utf8',
+    );
+    const domains = (xml: string) =>
+      Array.from(
+        xml.matchAll(/<domain includeSubdomains="false">([^<]+)<\/domain>/g),
+        match => match[1],
+      );
+    const metro = ['localhost', '127.0.0.1', '10.0.2.2'];
+    expect(debug).toContain(
+      '<base-config cleartextTrafficPermitted="false" />',
+    );
+    expect(domains(debug).sort()).toEqual(
+      [...domains(androidNetworkSecurity), ...metro].sort(),
+    );
+    expect(debug.match(/<domain\s/g)).toHaveLength(domains(debug).length);
+    for (const host of metro) {
+      expect(androidNetworkSecurity).not.toContain(host);
+    }
+  });
+
   it('disables platform-wide cleartext network access', () => {
     expect(androidManifest).toContain('android:usesCleartextTraffic="false"');
-    expect(androidManifest).not.toContain('android:usesCleartextTraffic="true"');
+    expect(androidManifest).not.toContain(
+      'android:usesCleartextTraffic="true"',
+    );
     expect(androidManifest).toContain(
       'android:networkSecurityConfig="@xml/network_security_config"',
     );
