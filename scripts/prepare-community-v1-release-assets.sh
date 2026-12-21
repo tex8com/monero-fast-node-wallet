@@ -45,11 +45,6 @@ verify_file \
   "1d5e2c6bf451e87203a344e77416ad486c5d0bf6dd2680b1fb274fdc185d5ca5" \
   "3702" \
   "${conformance_path}"
-[[ -f "${artifact_key}" && ! -L "${artifact_key}" ]] || {
-  echo "The protected Community artifact signing key is unavailable." >&2
-  exit 1
-}
-
 mkdir -p "${output_root}"
 # Keep the build staging copies owner-writable. Tauri copies source modes into
 # target/{debug,release}; read-only staging files make the next incremental
@@ -60,6 +55,11 @@ install -m 0644 "${tokenizer_path}" "${output_root}/tokenizer.json"
 install -m 0644 "${conformance_path}" "${output_root}/conformance.json"
 
 if [[ ! -e "${manifest_path}" ]]; then
+  [[ -f "${artifact_key}" && ! -L "${artifact_key}" ]] || {
+    echo "The protected Community artifact signing key is unavailable." >&2
+    exit 1
+  }
+
   created_at_ms="$(
     python3 -c 'import time; print(int(time.time() * 1000))'
   )"
@@ -80,6 +80,9 @@ if [[ ! -e "${manifest_path}" ]]; then
     --signing-key-file "${artifact_key}" \
     --output "${manifest_path}"
 fi
+cargo run --quiet --locked \
+  --manifest-path "${repo_root}/packages/community-search-core/Cargo.toml" \
+  --bin verify_harrier_assets -- "${output_root}"
 chmod 0644 "${manifest_path}"
 
 echo "Community V1 release assets are ready: ${output_root}"
