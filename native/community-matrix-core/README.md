@@ -2,7 +2,7 @@
 
 Audited Matrix SDK boundary for Monero Enthusiast V1 direct chat.
 
-- pinned `matrix-sdk` 0.18.0 with Olm/Megolm E2EE and bundled persistent
+- pinned `matrix-sdk` 0.20.1 with Olm/Megolm E2EE and bundled persistent
   SQLite crypto/state stores;
 - HTTPS-only production homeservers;
 - encrypted direct rooms only, with exactly two active members;

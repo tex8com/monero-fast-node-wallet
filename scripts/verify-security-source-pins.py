@@ -18,6 +18,7 @@ class VerificationError(Exception):
 
 
 MANIFEST_PINS = {
+    "third_party/tor-dirmgr-0.47.0.json": "1b9e04e0a871026615240d13296d85ca3d441a77a8829be88ce5c7c4a6e07397",
     "third_party/glib-backport/upstream.json":
         "7a004b5392875ca3f0f9f90ae11fdf7baa3056941981eead92e33bb899ea034e",
     "third_party/crypto-bigint-migration/VENDOR-SOURCES.json":
@@ -41,11 +42,15 @@ CRYPTO_PATCHES = {
     ("monero-generators", "0.4.0"),
 }
 DESKTOP_PATCHES = CRYPTO_PATCHES | {
-    ("glib", "0.18.5"), ("tor-llcrypto", "0.47.0"),
+    ("tor-dirmgr", "0.47.0"), ("glib", "0.18.5"), ("tor-llcrypto", "0.47.0"),
     ("tor-key-forge", "0.47.0"), ("tor-cert", "0.47.0"),
     ("tor-netdoc", "0.47.0"), ("ssh-key-fork-arti", "0.6.7"),
 }
 PRODUCT_ROOTS = {
+    "backend/notification-registration-adapter": CRYPTO_PATCHES,
+    "backend/notification-gateway": CRYPTO_PATCHES,
+    "backend/fast-wallet-worker": CRYPTO_PATCHES,
+    "backend/fast-wallet-worker/scanner-core": CRYPTO_PATCHES,
     "wallets/desktop/src-tauri": DESKTOP_PATCHES,
     "native/fast-wallet-protocol": CRYPTO_PATCHES,
     "native/mfw-recipient-protocol": {("elliptic-curve", "0.13.8")},
@@ -158,6 +163,8 @@ def verify_vendor_sources(repo):
         prefix = crate + "/"
         expected = {name[len(prefix):]: sha for name, sha in tor.items() if name.startswith(prefix)}
         checked += check_files(repo / "third_party" / crate, expected)
+    checked += check_files(repo / "third_party/tor-dirmgr-0.47.0",
+                           manifests["third_party/tor-dirmgr-0.47.0.json"]["files"])
     return checked
 
 
@@ -293,7 +300,7 @@ def main():
     if args.audit_json:
         print("Desktop dependency gate passed: 0 vulnerabilities; 11 known unmaintained-package warnings remain.")
     else:
-        print("Reviewed security sources and three product locks verified ({} pinned files).".format(checked))
+        print("Reviewed security sources and {} product locks verified ({} pinned files).".format(len(PRODUCT_ROOTS), checked))
     return 0
 
 

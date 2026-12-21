@@ -27,7 +27,7 @@ class DesktopSecurityGateTests(unittest.TestCase):
     def setUpClass(cls):
         cls.base_temp = tempfile.TemporaryDirectory(prefix="mfw-security-test-base-")
         cls.base = Path(cls.base_temp.name)
-        folders = PINS.CRYPTO_CRATES | PINS.TOR_CRATES | {"glib-0.18.5"}
+        folders = PINS.CRYPTO_CRATES | PINS.TOR_CRATES | {"glib-0.18.5", "tor-dirmgr-0.47.0"}
         for name in folders:
             shutil.copytree(REPO / "third_party" / name, cls.base / "third_party" / name)
         for relative in PINS.MANIFEST_PINS:

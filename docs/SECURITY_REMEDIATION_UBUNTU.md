@@ -8,10 +8,10 @@ stop the gate. These maintenance warnings remain visible and need follow-up.
 
 Before and after the audit, `verify-security-source-pins.py` checks complete file
 sets and SHA-256 hashes for the GLib upstream backport, eight CryptoBigint API
-adapters and five Tor/SSH client forks. The three provenance manifests themselves
+adapters, five Tor/SSH client forks and the Arti directory manager. The four provenance manifests
 are pinned in the verifier. Updating a pin requires source review, not regenerating
 hashes to silence a failure. Product manifests must select those path sources;
-the Desktop, native protocol and recipient locks require unchanged registry
+the desktop, protocol, recipient, worker, scanner and two notification service locks require unchanged registry
 CryptoBigint 0.7.10 and no RustCrypto RSA. Desktop ZIP is pinned to 9.4.2.
 
 The GLib fix retains 0.18.5 and applies the upstream mutable output-pointer fix.

@@ -74,6 +74,14 @@ migration's compatibility tests and are not production path patches. The
 artifact-specific dependency inventory determines whether any such package is
 actually compiled or distributed; optional Cargo metadata alone does not.
 
+### Arti directory manager
+
+`third_party/tor-dirmgr-0.47.0/` is distributed under MIT OR Apache-2.0
+from the same Arti revision and license texts listed below. Its Rust code
+is unchanged. The Cargo manifest selects rusqlite 0.41.1 so that the desktop
+wallet and Matrix use one SQLite library. The registry archive checksum and
+individual file hashes are in `third_party/tor-dirmgr-0.47.0.json`.
+
 ### Arti client-only RSA and SSH forks
 
 `third_party/tor-llcrypto-0.47.0/`, `tor-key-forge-0.47.0/`,
