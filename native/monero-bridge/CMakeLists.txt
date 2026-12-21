@@ -400,3 +400,25 @@ add_test(
   NAME monero_wallet_ledger_companion_preparation
   COMMAND monero_wallet_ledger_companion_preparation
 )
+
+option(MFW_STORAGE_PROOF "Build the local MFN storage compatibility test" OFF)
+if(MFW_STORAGE_PROOF)
+  if(NOT MONERO_WALLET_BRIDGE_WITH_MONERO OR NOT MONERO_WALLET_BRIDGE_WITH_GRPC_STREAM)
+    message(FATAL_ERROR "Storage proof requires a linked Monero wallet with gRPC")
+  endif()
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(MFW_STORAGE_DEPS REQUIRED protobuf openssl)
+  find_path(MFW_BOOST_HEADERS boost/version.hpp REQUIRED)
+  add_executable(mfn_storage_chunk EXCLUDE_FROM_ALL proof/storage_chunk.cpp)
+  target_link_libraries(mfn_storage_chunk PRIVATE monero_wallet_bridge)
+  target_include_directories(mfn_storage_chunk PRIVATE
+    ${MFW_STORAGE_DEPS_INCLUDE_DIRS} ${MFW_BOOST_HEADERS}
+    "${TEX8_MONERO_WALLET_BUILD_DIR}/src/wallet/grpc_stream/gen"
+    "${TEX8_MONERO_WALLET_BUILD_DIR}/generated_include"
+    "${MONERO_SOURCE_DIR}/src"
+    "${MONERO_SOURCE_DIR}/contrib/epee/include"
+    "${MONERO_SOURCE_DIR}/external"
+    "${MONERO_SOURCE_DIR}/external/easylogging++"
+    "${MONERO_SOURCE_DIR}/external/rapidjson/include"
+  )
+endif()

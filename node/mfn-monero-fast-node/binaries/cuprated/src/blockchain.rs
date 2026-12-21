@@ -91,3 +91,42 @@ pub async fn init_consensus(
 
     Ok(ctx_service)
 }
+
+/// Public test fixtures for the offline LMDB to Tapes compatibility test.
+#[cfg(test)]
+#[tokio::test]
+async fn legacy_storage_genesis_roundtrip() {
+    use cuprate_blockchain::{config::ConfigBuilder, service::init};
+    use cuprate_types::blockchain::BlockchainResponse;
+
+    for network in [Network::Mainnet, Network::Stagenet, Network::Testnet] {
+        let root = tempfile::tempdir().unwrap();
+        let cfg = ConfigBuilder::new()
+            .data_directory(root.path().into())
+            .low_power()
+            .build();
+        let (mut reader, mut writer, _env) = init(cfg).unwrap();
+        check_add_genesis(&mut reader, &mut writer, network).await;
+        let response = reader
+            .ready()
+            .await
+            .unwrap()
+            .call(BlockchainReadRequest::BlockCompleteEntriesByHeight(vec![0]))
+            .await
+            .unwrap();
+        let BlockchainResponse::BlockCompleteEntriesByHeight(entries) = response else {
+            panic!("unexpected genesis response");
+        };
+        let block = generate_genesis_block(network);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].block.as_ref(), block.serialize().as_slice());
+        let chunk = crate::rpc::storage_fixture::genesis_chunk(entries.clone());
+        println!("MFN_CHUNK {network:?} {}", hex::encode(chunk));
+        println!(
+            "MFN_GENESIS {network:?} {} {} {}",
+            hex::encode(block.hash()),
+            hex::encode(cryptonight_hash_v0(&block.serialize_pow_hash())),
+            hex::encode(&entries[0].block)
+        );
+    }
+}

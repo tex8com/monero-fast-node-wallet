@@ -11,3 +11,6 @@ mod service;
 
 pub use rpc_handler::CupratedRpcHandler;
 pub use server::init_rpc_servers;
+
+#[cfg(test)]
+pub(crate) mod storage_fixture;

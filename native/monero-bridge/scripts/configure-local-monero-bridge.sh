@@ -7,6 +7,11 @@ repo_root="$(cd "${script_dir}/../../.." && pwd)"
 monero_source_dir="${MONERO_SOURCE_DIR:-${repo_root}/../monero-gui/monero}"
 monero_build_dir="${MONERO_BUILD_DIR:-${monero_source_dir}/build/tex8-wallet-api}"
 bridge_build_dir="${BRIDGE_BUILD_DIR:-${repo_root}/build/native-bridge-monero}"
+protocol_archive="${MFW_FAST_WALLET_PROTOCOL_LIBRARY:-${MFW_FAST_WALLET_PROTOCOL_TARGET_DIR:-${monero_build_dir}/fast-wallet-protocol}/release/libfast_wallet_protocol.a}"
+fast_crypto_archive="${MONERO_FAST_CRYPTO_LIBRARY:-${protocol_archive}}"
+if [[ ! -f "${fast_crypto_archive}" && -z "${MONERO_FAST_CRYPTO_LIBRARY:-}${MFW_FAST_WALLET_PROTOCOL_LIBRARY:-}" ]]; then
+  fast_crypto_archive="${monero_source_dir}/external/monero-fast-crypto/target/release/libmonero_fast_crypto.a"
+fi
 grpc_stream_enabled="${MONERO_WALLET_BRIDGE_WITH_GRPC_STREAM:-ON}"
 tex8_extensions_enabled="${MONERO_WALLET_BRIDGE_WITH_TEX8_EXTENSIONS:-ON}"
 test_hooks_enabled="${MONERO_WALLET_BRIDGE_ENABLE_TEST_HOOKS:-OFF}"
@@ -78,7 +83,6 @@ if [[ "$(uname -s)" == "Darwin" &&
   # of the optional Cuprate gRPC stream. Keep that backend in every TEX8 Core
   # link, including the deliberately offline address-generation benchmark.
   if [[ "${tex8_extensions_enabled}" == "ON" ]]; then
-    fast_crypto_archive="${MONERO_FAST_CRYPTO_LIBRARY:-${monero_source_dir}/external/monero-fast-crypto/target/release/libmonero_fast_crypto.a}"
     archives+=("${fast_crypto_archive}")
   fi
   if [[ "${grpc_stream_enabled}" == "ON" ]]; then
@@ -159,7 +163,7 @@ monero_libs=(
   "${monero_build_dir}/src/blocks/libblocks.a"
   "${monero_build_dir}/src/hardforks/libhardforks.a"
   "${monero_build_dir}/src/crypto/libcncrypto.a"
-  "${monero_source_dir}/external/monero-fast-crypto/target/release/libmonero_fast_crypto.a"
+  "${fast_crypto_archive}"
   "${monero_build_dir}/src/libversion.a"
   "${monero_build_dir}/external/randomx/librandomx.a"
   "${monero_build_dir}/external/db_drivers/liblmdb/liblmdb.a"
@@ -185,7 +189,7 @@ pkg_libs="$(pkg-config --libs-only-l "${pkg_modules[@]}" | tr " " "\n" | awk "NF
 pkg_opts="$(pkg-config --libs-only-other "${pkg_modules[@]}" | tr " " "\n" | awk "NF" | sort -u | paste -sd ";" -)"
 extra_libs="$(join_by_semicolon "${monero_libs[@]}" "${boost_libs[@]}" "-lz")"
 extra_libs="$(append_semicolon_list "${extra_libs}" "${pkg_libs}")"
-link_options="$(append_semicolon_list "${pkg_opts}" "$(join_by_semicolon "-framework" "IOKit")")"
+link_options="$(append_semicolon_list "${pkg_opts}" "$(join_by_semicolon "-Wl,-framework,IOKit" "-Wl,-framework,Metal" "-Wl,-framework,Foundation" "-Wl,-framework,Security" "-Wl,-framework,CoreFoundation")")"
 
 "${cmake_bin}" -S "${repo_root}/native/monero-bridge" -B "${bridge_build_dir}" \
   -DMONERO_WALLET_BRIDGE_WITH_MONERO=ON \
