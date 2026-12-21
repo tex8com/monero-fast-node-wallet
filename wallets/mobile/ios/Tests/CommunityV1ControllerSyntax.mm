@@ -6,6 +6,7 @@
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
 #import <UIKit/UIKit.h>
+#import "../MoneroWallet/EmbeddedTorTransport.h"
 
 #include <stdexcept>
 #include <string>
