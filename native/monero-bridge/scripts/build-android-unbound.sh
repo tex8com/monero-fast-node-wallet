@@ -5,8 +5,8 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/../../.." && pwd)"
 monero_source_dir="${MONERO_SOURCE_DIR:-${repo_root}/../monero-gui/monero}"
 
-unbound_version="${UNBOUND_VERSION:-1.19.1}"
-unbound_sha256="${UNBOUND_SHA256:-bc1d576f3dd846a0739adc41ffaa702404c6767d2b6082deb9f2f97cbb24a3a9}"
+unbound_version="${UNBOUND_VERSION:-1.26.2}"
+unbound_sha256="${UNBOUND_SHA256:-d8ee7aa6bbb3ff1be7d9e57637d0d0ec2f18273a8efff1a0afe2c665858b96f7}"
 output_root="${OUTPUT_ROOT:-${repo_root}/build/android-deps}"
 sources_dir="${SOURCES_DIR:-${output_root}/sources}"
 work_dir="${WORK_DIR:-${output_root}/work}"
@@ -135,11 +135,9 @@ for label in "${targets[@]}"; do
   echo "==> build Unbound ${unbound_version} for ${label}"
   (
     cd "${source_dir}"
-    if command -v autoconf >/dev/null 2>&1; then
+    if [[ "${unbound_version}" == "1.19.1" ]] && command -v autoconf >/dev/null 2>&1; then
       patch -p1 < "${monero_source_dir}/contrib/depends/patches/unbound/disable-glibc-reallocarray.patch"
       autoconf
-    else
-      echo "autoconf not found; using release configure without unbound reallocarray patch"
     fi
     env \
       CC="${cc}" \

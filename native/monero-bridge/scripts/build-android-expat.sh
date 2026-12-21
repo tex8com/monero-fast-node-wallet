@@ -4,9 +4,9 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/../../.." && pwd)"
 
-expat_version="${EXPAT_VERSION:-2.6.0}"
+expat_version="${EXPAT_VERSION:-2.10.0}"
 expat_version_tag="${expat_version//./_}"
-expat_sha256="${EXPAT_SHA256:-ff60e6a6b6ce570ae012dc7b73169c7fdf4b6bf08c12ed0ec6f55736b78d85ba}"
+expat_sha256="${EXPAT_SHA256:-44e0139015f1c9908d0876b5516235136f16b14932d8f6634a16737a12742f53}"
 output_root="${OUTPUT_ROOT:-${repo_root}/build/android-deps}"
 sources_dir="${SOURCES_DIR:-${output_root}/sources}"
 work_dir="${WORK_DIR:-${output_root}/work}"

@@ -4,8 +4,8 @@ set -euo pipefail
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/../../.." && pwd)"
 
-openssl_version="${OPENSSL_VERSION:-3.0.19}"
-openssl_sha256="${OPENSSL_SHA256:-fa5a4143b8aae18be53ef2f3caf29a2e0747430b8bc74d32d88335b94ab63072}"
+openssl_version="${OPENSSL_VERSION:-3.5.9}"
+openssl_sha256="${OPENSSL_SHA256:-603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a}"
 output_root="${OUTPUT_ROOT:-${repo_root}/build/android-deps}"
 sources_dir="${SOURCES_DIR:-${output_root}/sources}"
 work_dir="${WORK_DIR:-${output_root}/work}"

@@ -5,8 +5,8 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/../../.." && pwd)"
 monero_source_dir="${MONERO_SOURCE_DIR:-${repo_root}/../monero-gui/monero}"
 
-zeromq_version="${ZEROMQ_VERSION:-4.3.4}"
-zeromq_sha256="${ZEROMQ_SHA256:-c593001a89f5a85dd2ddf564805deb860e02471171b3f204944857336295c3e5}"
+zeromq_version="${ZEROMQ_VERSION:-4.3.5}"
+zeromq_sha256="${ZEROMQ_SHA256:-6653ef5910f17954861fe72332e68b03ca6e4d9c7160eb3a8de5a5a913bfab43}"
 output_root="${OUTPUT_ROOT:-${repo_root}/build/android-deps}"
 sources_dir="${SOURCES_DIR:-${output_root}/sources}"
 work_dir="${WORK_DIR:-${output_root}/work}"
@@ -133,7 +133,9 @@ for label in "${targets[@]}"; do
   echo "==> build ZeroMQ ${zeromq_version} for ${label}"
   (
     cd "${source_dir}"
-    patch -p1 < "${monero_source_dir}/contrib/depends/patches/zeromq/06aba27b04c5822cb88a69677382a0f053367143.patch"
+    if [[ "${zeromq_version}" == "4.3.4" ]]; then
+      patch -p1 < "${monero_source_dir}/contrib/depends/patches/zeromq/06aba27b04c5822cb88a69677382a0f053367143.patch"
+    fi
     env \
       CC="${cc}" \
       CXX="${cxx}" \

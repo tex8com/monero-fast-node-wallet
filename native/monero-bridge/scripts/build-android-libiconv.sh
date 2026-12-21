@@ -5,8 +5,8 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/../../.." && pwd)"
 monero_source_dir="${MONERO_SOURCE_DIR:-${repo_root}/../monero-gui/monero}"
 
-libiconv_version="${LIBICONV_VERSION:-1.15}"
-libiconv_sha256="${LIBICONV_SHA256:-ccf536620a45458d26ba83887a983b96827001e92a13847b45e4925cc8913178}"
+libiconv_version="${LIBICONV_VERSION:-1.19.1}"
+libiconv_sha256="${LIBICONV_SHA256:-9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91edab}"
 output_root="${OUTPUT_ROOT:-${repo_root}/build/android-deps}"
 sources_dir="${SOURCES_DIR:-${output_root}/sources}"
 work_dir="${WORK_DIR:-${output_root}/work}"
@@ -150,7 +150,9 @@ for label in "${targets[@]}"; do
       "${monero_source_dir}/contrib/depends/config.guess" \
       "${monero_source_dir}/contrib/depends/config.sub" \
       build-aux/
-    patch -p1 < "${monero_source_dir}/contrib/depends/patches/libiconv/fix-whitespace.patch"
+    if [[ "${libiconv_version}" == "1.15" ]]; then
+      patch -p1 < "${monero_source_dir}/contrib/depends/patches/libiconv/fix-whitespace.patch"
+    fi
     env \
       CC="${cc}" \
       CXX="${cxx}" \

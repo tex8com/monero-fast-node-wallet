@@ -5,8 +5,8 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "${script_dir}/../../.." && pwd)"
 monero_source_dir="${MONERO_SOURCE_DIR:-${repo_root}/../monero-gui/monero}"
 
-sodium_version="${SODIUM_VERSION:-1.0.18}"
-sodium_sha256="${SODIUM_SHA256:-6f504490b342a4f8a4c4a02fc9b866cbef8622d5df4e5452b46be121e46636c1}"
+sodium_version="${SODIUM_VERSION:-1.0.22}"
+sodium_sha256="${SODIUM_SHA256:-adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349}"
 output_root="${OUTPUT_ROOT:-${repo_root}/build/android-deps}"
 sources_dir="${SOURCES_DIR:-${output_root}/sources}"
 work_dir="${WORK_DIR:-${output_root}/work}"
@@ -148,13 +148,13 @@ for label in "${targets[@]}"; do
   echo "==> build libsodium ${sodium_version} for ${label}"
   (
     cd "${source_dir}"
-    if command -v autoconf >/dev/null 2>&1; then
+    if [[ "${sodium_version}" == "1.0.18" ]] && command -v autoconf >/dev/null 2>&1; then
       patch -p1 < "${monero_source_dir}/contrib/depends/patches/sodium/disable-glibc-getrandom-getentropy.patch"
       autoconf
-    else
-      echo "autoconf not found; using release configure without sodium getrandom/getentropy patch"
     fi
-    patch -p1 < "${monero_source_dir}/contrib/depends/patches/sodium/fix-whitespace.patch"
+    if [[ "${sodium_version}" == "1.0.18" ]]; then
+      patch -p1 < "${monero_source_dir}/contrib/depends/patches/sodium/fix-whitespace.patch"
+    fi
     env \
       CC="${cc}" \
       CXX="${cxx}" \
