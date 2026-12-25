@@ -127,6 +127,23 @@ async fn get_height(
     })
 }
 
+// Keep the full response for legacy transactions without a separable proof.
+// For pruned requests wallet2 verifies the base with the prunable hash.
+fn mined_transaction_blobs(
+    prune: bool,
+    full: Vec<u8>,
+    base: Vec<u8>,
+    proof: Vec<u8>,
+) -> (HexVec, HexVec, HexVec) {
+    if base.is_empty() {
+        return (HexVec::new(), HexVec::new(), HexVec::new());
+    }
+    if prune && !proof.is_empty() {
+        return (HexVec::new(), HexVec(base), HexVec::new());
+    }
+    (HexVec(full), HexVec(base), HexVec(proof))
+}
+
 /// <https://github.com/monero-project/monero/blob/cc73fe71162d564ffda8e549b79a350bca53c454/src/rpc/core_rpc_server.cpp#L979-L1227>
 async fn get_transactions(
     mut state: CupratedRpcHandler,
@@ -172,20 +189,12 @@ async fn get_transactions(
             let tx_hash = Hex(tx.tx_hash);
             let prunable_hash = Hex(tx.prunable_hash);
 
-            let (pruned_as_hex, prunable_as_hex) = if tx.pruned_blob.is_empty() {
-                (HexVec::new(), HexVec::new())
-            } else {
-                (HexVec(tx.pruned_blob), HexVec(tx.prunable_blob))
-            };
-
-            let as_hex = if pruned_as_hex.is_empty() {
-                // `monerod` will insert a `""` into the `txs_as_hex` array for pruned transactions.
-                // curl http://127.0.0.1:18081/get_transactions -d '{"txs_hashes":["4c8b98753d1577d225a497a50f453827cff3aa023a4add60ec4ce4f923f75de8"]}' -H 'Content-Type: application/json'
-                HexVec::new()
-            } else {
-                HexVec(tx.tx_blob)
-            };
-
+            let (as_hex, pruned_as_hex, prunable_as_hex) = mined_transaction_blobs(
+                request.prune,
+                tx.tx_blob,
+                tx.pruned_blob,
+                tx.prunable_blob,
+            );
             txs_as_hex.push(as_hex.clone());
 
             let as_json = if request.decode_as_json {
@@ -864,7 +873,23 @@ async fn set_log_hash_rate(
 mod tests {
     use cuprate_types::TxInPool;
 
-    use super::{reject_unsupported_transaction_json, remove_found_pool_transactions};
+    use super::{
+        mined_transaction_blobs, reject_unsupported_transaction_json,
+        remove_found_pool_transactions,
+    };
+
+    #[test]
+    fn pruned_history_omits_full_and_proof_bytes_only_when_separable() {
+        let (full, base, proof) = mined_transaction_blobs(true, vec![2, 3], vec![2], vec![3]);
+        assert!(full.is_empty() && proof.is_empty());
+        assert_eq!(base.as_slice(), &[2]);
+        let (full, base, proof) = mined_transaction_blobs(false, vec![2, 3], vec![2], vec![3]);
+        assert_eq!(full.as_slice(), &[2, 3]);
+        assert_eq!(base.as_slice(), &[2]);
+        assert_eq!(proof.as_slice(), &[3]);
+        let (full, _, _) = mined_transaction_blobs(true, vec![1], vec![1], vec![]);
+        assert_eq!(full.as_slice(), &[1]);
+    }
 
     #[test]
     fn transaction_json_request_fails_closed_without_panicking() {
