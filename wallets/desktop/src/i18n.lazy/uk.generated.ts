@@ -141,7 +141,7 @@ const createCatalog = () => ({
   "send.preparing": "Підготовка…",
   "send.ledgerConnecting": "Connecting to Ledger…",
   "send.ledgerVerifying": "Checking Ledger funds…",
-  "send.ledgerVerifyingHint": "Verifying wallet outputs and their spend status. No payment has been sent.",
+  "send.ledgerVerifyingHint": "Перевіряємо, які кошти ще доступні. Це може тривати кілька хвилин. Залиште Ledger підключеним і розблокованим. Платіж не надіслано.",
   "send.transactionPreparing": "Preparing transaction…",
   "send.transactionPreparingHint": "Calculating the transaction and network fee. Follow any confirmation shown on your hardware wallet.",
   "send.ledgerConnectHint": "Keep Ledger unlocked with the Monero app open. A connected USB data cable takes priority over Bluetooth.",

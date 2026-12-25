@@ -5,6 +5,8 @@ export type ManualTranslationLocale =
 type TranslationMap = Readonly<Record<string, string>>;
 
 const es: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    'Se está comprobando qué fondos siguen disponibles. Puede tardar varios minutos. Mantén tu Ledger conectado y desbloqueado. No se ha enviado ningún pago.',
   '{seconds}s elapsed': '{seconds} s transcurridos',
   'The node accepted the transaction.': 'El nodo aceptó la transacción.',
   'Checking name availability…': 'Comprobando la disponibilidad del nombre…',
@@ -506,6 +508,8 @@ const es: TranslationMap = {
 };
 
 const ptBR: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    'Verificando quais fundos ainda estão disponíveis. Isso pode levar vários minutos. Mantenha o Ledger conectado e desbloqueado. Nenhum pagamento foi enviado.',
   '{seconds}s elapsed': '{seconds} s decorridos',
   'The node accepted the transaction.': 'O nó aceitou a transação.',
   'Checking name availability…': 'Verificando a disponibilidade do nome…',
@@ -917,6 +921,8 @@ const ptBR: TranslationMap = {
 };
 
 const ru: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    'Проверяем, какие средства ещё доступны. Это может занять несколько минут. Оставьте Ledger подключённым и разблокированным. Платёж не отправлен.',
   '{seconds}s elapsed': 'Прошло {seconds} с',
   'The node accepted the transaction.': 'Узел принял транзакцию.',
   'Checking name availability…': 'Проверяем доступность имени…',
@@ -1071,6 +1077,8 @@ const ru: TranslationMap = {
 };
 
 const vi: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    'Đang kiểm tra số dư khả dụng. Quá trình này có thể mất vài phút. Hãy giữ Ledger kết nối và mở khóa. Chưa có khoản thanh toán nào được gửi.',
   '{seconds}s elapsed': 'Đã qua {seconds} giây',
   'The node accepted the transaction.': 'Nút đã chấp nhận giao dịch.',
   'Checking name availability…': 'Đang kiểm tra xem tên còn trống không…',
@@ -1241,6 +1249,8 @@ const vi: TranslationMap = {
 };
 
 const id: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    'Memeriksa dana yang masih tersedia. Proses ini bisa memakan waktu beberapa menit. Pastikan Ledger tetap terhubung dan tidak terkunci. Belum ada pembayaran yang dikirim.',
   '{seconds}s elapsed': '{seconds} dtk berlalu',
   'The node accepted the transaction.': 'Node menerima transaksi.',
   'Checking name availability…': 'Memeriksa ketersediaan nama…',
@@ -1493,6 +1503,8 @@ const id: TranslationMap = {
 };
 
 const fr: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    'Vérification des fonds disponibles. Cela peut prendre plusieurs minutes. Gardez votre Ledger connecté et déverrouillé. Aucun paiement n’a été envoyé.',
   '{seconds}s elapsed': '{seconds} s écoulées',
   'The node accepted the transaction.': 'Le nœud a accepté la transaction.',
   'Checking name availability…': 'Vérification de la disponibilité du nom…',
@@ -1725,6 +1737,8 @@ const fr: TranslationMap = {
 };
 
 const fil: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    'Sinusuri kung magkano pa ang magagamit. Maaaring abutin ito ng ilang minuto. Panatilihing nakakonekta at naka-unlock ang Ledger. Wala pang naipadalang bayad.',
   '{seconds}s elapsed': 'Lumipas ang {seconds}s',
   'The node accepted the transaction.': 'Tinanggap ng node ang transaksyon.',
   'Checking name availability…': 'Sinusuri kung magagamit ang pangalan…',
@@ -2104,6 +2118,8 @@ const fil: TranslationMap = {
 };
 
 const zhCN: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    '正在检查哪些资金仍可使用。这可能需要几分钟。请保持 Ledger 连接并处于解锁状态。尚未发送任何付款。',
   '{seconds}s elapsed': '已过 {seconds} 秒',
   'The node accepted the transaction.': '节点已接受交易。',
   'Checking name availability…': '正在检查名称是否可用…',
@@ -2137,6 +2153,8 @@ const zhCN: TranslationMap = {
 };
 
 const zhTW: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    '正在檢查哪些資金仍可使用。這可能需要幾分鐘。請保持 Ledger 連線並維持解鎖狀態。尚未傳送任何付款。',
   '{seconds}s elapsed': '已過 {seconds} 秒',
   'The node accepted the transaction.': '節點已接受交易。',
   'Checking name availability…': '正在檢查名稱是否可用…',
@@ -2187,6 +2205,8 @@ const zhTW: TranslationMap = {
 };
 
 const ko: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    '사용 가능한 잔액을 확인하고 있습니다. 몇 분 정도 걸릴 수 있습니다. Ledger를 연결하고 잠금 해제 상태로 유지하세요. 아직 송금되지 않았습니다.',
   '{seconds}s elapsed': '{seconds}초 경과',
   'The node accepted the transaction.': '노드가 거래를 수락했습니다.',
   'Checking name availability…': '이름을 사용할 수 있는지 확인하는 중…',
@@ -2251,6 +2271,8 @@ const ko: TranslationMap = {
 };
 
 const ja: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    '利用可能な残高を確認しています。数分かかることがあります。Ledger を接続し、ロックを解除したままにしてください。送金は行われていません。',
   '{seconds}s elapsed': '{seconds}秒経過',
   'The node accepted the transaction.': 'ノードが取引を受け付けました。',
   'Checking name availability…': '名前が使用できるか確認中…',
@@ -2345,6 +2367,8 @@ const ja: TranslationMap = {
 };
 
 const ar: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    'جارٍ التحقق من الرصيد المتاح. قد يستغرق ذلك عدة دقائق. أبقِ جهاز Ledger متصلاً ومفتوح القفل. لم تُرسل أي دفعة.',
   '{seconds}s elapsed': 'مرّت {seconds} ث',
   'The node accepted the transaction.': 'قبلت العقدة المعاملة.',
   'Checking name availability…': 'جارٍ التحقق من توفر الاسم…',
@@ -2442,6 +2466,8 @@ const ar: TranslationMap = {
 };
 
 const ur: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    'دستیاب رقم کی جانچ ہو رہی ہے۔ اس میں کئی منٹ لگ سکتے ہیں۔ اپنا Ledger منسلک اور ان لاک رکھیں۔ کوئی ادائیگی نہیں بھیجی گئی۔',
   '{seconds}s elapsed': '{seconds} سیکنڈ گزرے',
   'The node accepted the transaction.': 'نوڈ نے ٹرانزیکشن قبول کر لی۔',
   'Checking name availability…': 'نام کی دستیابی چیک کی جا رہی ہے…',
@@ -2562,6 +2588,8 @@ const ur: TranslationMap = {
 };
 
 const hi: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    'उपलब्ध राशि की जाँच हो रही है। इसमें कई मिनट लग सकते हैं। अपने Ledger को कनेक्ट और अनलॉक रखें। कोई भुगतान नहीं भेजा गया है।',
   '{seconds}s elapsed': '{seconds} सेकंड बीते',
   'The node accepted the transaction.': 'नोड ने लेनदेन स्वीकार किया।',
   'Checking name availability…': 'नाम की उपलब्धता जाँची जा रही है…',
@@ -2706,6 +2734,8 @@ const hi: TranslationMap = {
 };
 
 const uk: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    'Перевіряємо, які кошти ще доступні. Це може тривати кілька хвилин. Залиште Ledger підключеним і розблокованим. Платіж не надіслано.',
   '{seconds}s elapsed': 'Минуло {seconds} с',
   'The node accepted the transaction.': 'Вузол прийняв транзакцію.',
   'Checking name availability…': 'Перевіряємо доступність імені…',
@@ -2870,6 +2900,8 @@ const uk: TranslationMap = {
 };
 
 const tr: TranslationMap = {
+  'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
+    'Kullanılabilir bakiye kontrol ediliyor. Bu işlem birkaç dakika sürebilir. Ledger cihazınızı bağlı ve kilidi açık tutun. Ödeme gönderilmedi.',
   '{seconds}s elapsed': '{seconds} sn geçti',
   'The node accepted the transaction.': 'Düğüm işlemi kabul etti.',
   'Checking name availability…': 'Adın kullanılabilirliği kontrol ediliyor…',
