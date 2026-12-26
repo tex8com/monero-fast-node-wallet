@@ -210,9 +210,16 @@ async fn real_http_gateway_accepts_only_generic_signed_wake() {
         mempool_last_seen_ms: Some(fixture.now * 1_000),
     };
 
-    tokio::task::spawn_blocking(move || sink.send(&watch, &output).unwrap())
-        .await
-        .unwrap();
+    tokio::task::spawn_blocking(move || {
+        watch.worker_assignment_epoch = Some(2);
+        assert!(sink.send(&watch, &output).is_err());
+        assert!(sink.should_defer(&watch));
+        watch.worker_assignment_epoch = Some(1);
+        assert!(!sink.should_defer(&watch));
+        sink.send(&watch, &output).unwrap();
+    })
+    .await
+    .unwrap();
     let persisted = fs::read_to_string(storage).unwrap();
     assert!(persisted.contains(&event_id));
     assert!(!persisted.contains(&"5".repeat(95)));

@@ -23,7 +23,7 @@ use scanpack_format::{
 use std::{
     collections::{BTreeMap, VecDeque},
     fs::{self, File, Metadata, OpenOptions},
-    io::{BufReader, Read},
+    io::{BufReader, ErrorKind, Read},
     ops::Bound,
     path::{Path, PathBuf},
     sync::Arc,
@@ -87,7 +87,7 @@ pub struct ScanPackBlockSource {
     directory: PathBuf,
     network: Network,
     refresh_interval: Duration,
-    last_refresh: Instant,
+    last_refresh: Option<Instant>,
     packs: BTreeMap<u64, IndexedPack>,
     decoded_packs: VecDeque<(PathBuf, String, Arc<ScanPack>)>,
     verifying_key: VerifyingKey,
@@ -115,7 +115,7 @@ impl ScanPackBlockSource {
             directory,
             network,
             refresh_interval,
-            last_refresh: Instant::now(),
+            last_refresh: None,
             packs: BTreeMap::new(),
             decoded_packs: VecDeque::with_capacity(DECODED_PACK_CACHE_SIZE),
             verifying_key,
@@ -147,7 +147,10 @@ impl ScanPackBlockSource {
     }
 
     fn refresh_if_due(&mut self) -> Result<()> {
-        if self.last_refresh.elapsed() >= self.refresh_interval {
+        if !self
+            .last_refresh
+            .is_some_and(|last| last.elapsed() < self.refresh_interval)
+        {
             self.refresh()?;
         }
         Ok(())
@@ -182,7 +185,7 @@ impl ScanPackBlockSource {
                     bail!("ScanPack manifest changed within one generation");
                 }
                 self.status = Some(status);
-                self.last_refresh = Instant::now();
+                self.last_refresh = Some(Instant::now());
                 return Ok(());
             } else {
                 verify_manifest_chain(
@@ -254,7 +257,7 @@ impl ScanPackBlockSource {
         self.decoded_packs.clear();
         self.manifest = Some(manifest);
         self.status = Some(status);
-        self.last_refresh = Instant::now();
+        self.last_refresh = Some(Instant::now());
         Ok(())
     }
 
@@ -267,6 +270,22 @@ impl ScanPackBlockSource {
     }
 
     fn load_pack(&mut self, indexed: &IndexedPack) -> Result<Arc<ScanPack>> {
+        let result = self.load_indexed_pack(indexed);
+        if let Err(error) = &result {
+            if error
+                .downcast_ref::<std::io::Error>()
+                .is_some_and(|io| io.kind() == ErrorKind::NotFound)
+            {
+                // Publication can retire the selected pack while a reader
+                // still uses the previous manifest. Abort this scan so the
+                // next one validates its cursor against the new generation.
+                self.last_refresh = None;
+            }
+        }
+        result
+    }
+
+    fn load_indexed_pack(&mut self, indexed: &IndexedPack) -> Result<Arc<ScanPack>> {
         if let Some(position) =
             self.decoded_packs
                 .iter()
@@ -274,6 +293,9 @@ impl ScanPackBlockSource {
                     cached_path == &indexed.path && cached_hash == &indexed.sha256
                 })
         {
+            // The bytes are already verified, but an unlink means the
+            // current generation may have replaced their chain interval.
+            fs::symlink_metadata(&indexed.path)?;
             let cached = self
                 .decoded_packs
                 .remove(position)
@@ -300,6 +322,9 @@ impl ScanPackBlockSource {
             },
         )?;
         let pack = Arc::new(read_pack(&indexed.path)?);
+        if pack.metadata.end_height != indexed.end_height {
+            bail!("ScanPack end height does not match its signed descriptor");
+        }
         validate_pack_boundary_hashes(&pack, &indexed.start_block_hash, &indexed.end_block_hash)?;
         if self.decoded_packs.len() == DECODED_PACK_CACHE_SIZE {
             self.decoded_packs.pop_front();
@@ -461,11 +486,6 @@ impl BlockSource for ScanPackBlockSource {
             let pack = self
                 .load_pack(&indexed)
                 .with_context(|| format!("failed to read ScanPack {}", indexed.path.display()))?;
-            if pack.metadata.end_height != indexed.end_height {
-                // The sole mutable live-tail package is replaced atomically.
-                // Refresh once so the in-memory interval follows the new file.
-                self.refresh()?;
-            }
             let offset = usize::try_from(
                 next_height
                     .checked_sub(pack.metadata.start_height)
@@ -510,7 +530,19 @@ impl BlockSource for ScanPackBlockSource {
         let Some(indexed) = self.covering_pack(height).cloned() else {
             return Ok(None);
         };
-        let pack = self.load_pack(&indexed)?;
+        // A publisher may retire the selected pack between refresh and open.
+        // Only a cursor lookup can restart here, before returning any blocks.
+        let pack = match self.load_pack(&indexed) {
+            Err(error) if error.downcast_ref::<std::io::Error>()
+                .is_some_and(|io| io.kind() == ErrorKind::NotFound) => {
+                self.refresh()?;
+                let Some(current) = self.covering_pack(height).cloned() else {
+                    return Ok(None);
+                };
+                self.load_pack(&current)?
+            }
+            result => result?,
+        };
         let offset = usize::try_from(
             height
                 .checked_sub(pack.metadata.start_height)
@@ -912,6 +944,79 @@ mod tests {
             true,
             current.signed.body.end_height,
         );
+    }
+
+    #[test]
+    fn retired_pack_aborts_stale_scan_and_refreshes_the_next_cursor_check() {
+        for (cached, check_blocks) in [(false, false), (true, false), (false, true), (true, true)] {
+            let directory = tempdir().unwrap();
+            let path = directory.path().join(".test-pack.mwsp");
+            let entry = test_entry([0; 32]);
+            write_test_pack(&path, 100, std::slice::from_ref(&entry), false);
+            publish_test_manifest(directory.path(), &path, 100, &[entry]);
+            let mut source = ScanPackBlockSource::open(
+                directory.path(),
+                Network::Mainnet,
+                Duration::from_secs(30),
+                test_signing_key().verifying_key(),
+                0,
+                Duration::from_secs(300),
+            )
+            .unwrap();
+
+            let key = test_signing_key();
+            let previous = load_verified_manifest(directory.path(), &key.verifying_key()).unwrap();
+            let mut body = previous.signed.body;
+            let retired = directory.path().join(&body.packs[0].file);
+            let old_hash = body.end_block_hash.clone();
+            if cached {
+                assert_eq!(
+                    source.canonical_block_hash(Network::Mainnet, 100).unwrap(),
+                    Some(old_hash.clone())
+                );
+            }
+
+            let entry = test_entry([1; 32]);
+            let new_hash = hex::encode(Block::read(&mut entry.block.as_ref()).unwrap().hash());
+            write_test_pack(&path, 100, &[entry], false);
+            let sha256 = scanpack_format::sha256_file(&path).unwrap();
+            let file = scanpack_format::pack_file_name(100, &sha256).unwrap();
+            fs::rename(&path, directory.path().join(&file)).unwrap();
+            body.generation = 2;
+            body.previous_generation = Some(1);
+            body.previous_manifest_hash = Some(previous.manifest_hash);
+            body.replaces_from_height = Some(100);
+            body.start_block_hash.clone_from(&new_hash);
+            body.end_block_hash.clone_from(&new_hash);
+            body.packs[0].file = file;
+            body.packs[0].sha256 = sha256;
+            body.packs[0].start_block_hash.clone_from(&new_hash);
+            body.packs[0].end_block_hash.clone_from(&new_hash);
+            let signed = scanpack_format::SignedManifest::sign(body, &key).unwrap();
+            scanpack_format::publish_manifest_atomic(
+                directory.path(),
+                &signed,
+                &key.verifying_key(),
+            )
+            .unwrap();
+            publish_test_status(directory.path(), now_seconds(), true, 101);
+            fs::remove_file(retired).unwrap();
+
+            if check_blocks {
+                let error = source.next_blocks(Network::Mainnet, 99, 1).unwrap_err();
+                assert_eq!(
+                    error.downcast_ref::<std::io::Error>().unwrap().kind(),
+                    ErrorKind::NotFound
+                );
+                assert_eq!(source.manifest.as_ref().unwrap().signed.body.generation, 1);
+            }
+            assert_ne!(new_hash, old_hash);
+            assert_eq!(
+                source.canonical_block_hash(Network::Mainnet, 100).unwrap(),
+                Some(new_hash)
+            );
+            assert_eq!(source.manifest.as_ref().unwrap().signed.body.generation, 2);
+        }
     }
 
     #[test]

@@ -5,6 +5,7 @@
 
 pub mod debug;
 mod hosting;
+mod wake_retry;
 
 use anyhow::Context;
 use fast_wallet_protocol::{
@@ -227,6 +228,7 @@ pub struct CommunityRegistrationOutcome {
 }
 
 pub struct GatewayWakeNotificationSink {
+    retry: std::sync::Mutex<wake_retry::WakeRetry>,
     worker: Arc<OutboundRelayWorker>,
     endpoint: String,
     agent: ureq::Agent,
@@ -243,6 +245,7 @@ impl GatewayWakeNotificationSink {
         let origin = validate_service_origin(&endpoint.into(), "Gateway")?;
         Ok(Self {
             worker,
+            retry: Default::default(),
             endpoint: format!("{origin}/api/v1/workers/wake"),
             agent: ureq::AgentBuilder::new().timeout(timeout).build(),
         })
@@ -324,12 +327,27 @@ impl GatewayWakeNotificationSink {
             .post(&self.endpoint)
             .set("content-type", "application/json")
             .send_json(&request)
-            .map_err(|error| anyhow::anyhow!("Gateway rejected generic Worker wake: {error}"))?;
+            .map_err(|error| {
+                if !test && matches!(error, ureq::Error::Status(401, _)) {
+                    self.retry.lock().unwrap_or_else(|e| e.into_inner()).reject(
+                        &watch.identity_id, assignment_epoch, std::time::Instant::now(),
+                    );
+                }
+                anyhow::anyhow!("Gateway rejected generic Worker wake: {error}")
+            })?;
         Ok(())
     }
 }
 
 impl NotificationSink for GatewayWakeNotificationSink {
+    fn should_defer(&self, watch: &WatchRegistration) -> bool {
+        watch.worker_assignment_epoch.is_some_and(|epoch| {
+            self.retry.lock().unwrap_or_else(|e| e.into_inner()).deferred(
+                &watch.identity_id, epoch, std::time::Instant::now(),
+            )
+        })
+    }
+
     fn send(&self, watch: &WatchRegistration, output: &MatchedOutput) -> anyhow::Result<()> {
         let now = unix_seconds();
         self.send_gateway_wake(watch, &output.id, "incoming_transaction", false, now)

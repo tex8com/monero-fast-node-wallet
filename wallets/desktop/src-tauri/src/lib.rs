@@ -14,6 +14,7 @@ mod enthusiast_v1;
 mod fast_wallet;
 mod fast_wallet_enrollment;
 mod fast_wallet_hosting;
+mod fast_wallet_renewal;
 mod ledger_operation;
 mod linux_notification_agent;
 mod mfw_name_resolver;
@@ -4903,26 +4904,54 @@ async fn renew_expiring_fast_wallet_assignments(app: &AppHandle) -> Result<(), S
     let renewal_deadline = current_time
         .checked_add(FAST_WALLET_ASSIGNMENT_RENEWAL_WINDOW_SECONDS)
         .ok_or_else(|| "The Fast Wallet renewal time is invalid.".to_owned())?;
-    let records = fast_wallet::list(app)?;
-    for mut record in records.into_iter().filter(|record| {
-        record.notifications_enabled
-            && (!record.worker_receipt_verified
-                || record
-                    .assignment_expires_at
-                    .is_some_and(|expires_at| expires_at <= renewal_deadline))
-    }) {
-        let Ok(_operation) = fast_wallet_hosting::HostingCheckGuard::acquire(&record.id) else { continue; };
-        // The selection above may predate an interactive update.
-        record = fast_wallet::get(app, &record.id)?;
+    let due = |record: &fast_wallet::FastWalletRecord| {
+        fast_wallet_renewal::due(
+            record.notifications_enabled,
+            record.worker_receipt_verified,
+            record.assignment_expires_at,
+            renewal_deadline,
+        )
+    };
+    for candidate in fast_wallet::list(app)?.into_iter().filter(due) {
+        let Ok(_operation) = fast_wallet_hosting::HostingCheckGuard::acquire(&candidate.id) else {
+            continue;
+        };
+        let mut record = fast_wallet::get(app, &candidate.id)?;
+        if !due(&record) {
+            continue;
+        }
         let result = async {
             let previous = fast_wallet_enrollment::load_assignment(&record.id)?
                 .ok_or_else(|| "The local payment-alert assignment is missing.".to_owned())?;
+            let installation = desktop_notifications::status(app)?.installation;
+            if previous.installation_id.as_deref() != Some(installation.installation_id.as_str()) {
+                return Err("The payment-alert assignment needs an explicit hosting check for this installation.".to_owned());
+            }
+            if !installation.enabled {
+                return Err("Desktop notifications are disabled.".to_owned());
+            }
+            let refreshed = desktop_notifications::reconcile_gateway(app).await?.installation;
+            if !refreshed.enabled || refreshed.installation_id != installation.installation_id
+                || refreshed.gateway_status != "active"
+            {
+                return Err("The desktop notification registration is not active.".to_owned());
+            }
             let worker = fast_wallet_enrollment::worker_for_assignment(
                 &record.network,
                 &previous,
                 current_time,
             )
             .await?;
+            // The gateway caps an assignment at the signed descriptor expiry.
+            // Wait for a newer descriptor instead of rotating a working handle
+            // on every wallet listing during the final week.
+            if record.worker_receipt_verified
+                && record.alert_status == "on"
+                && record.assignment_expires_at == Some(previous.expires_at)
+                && previous.expires_at >= worker.descriptor.expires_at
+            {
+                return Ok(None);
+            }
             let assignment =
                 fast_wallet_enrollment::sponsor_assignment(app, &record.id, &worker, current_time)
                     .await?;
@@ -4974,12 +5003,13 @@ async fn renew_expiring_fast_wallet_assignments(app: &AppHandle) -> Result<(), S
             );
             let assignment =
                 fast_wallet_enrollment::activate_assignment(app, &record.id, &assignment).await?;
-            Ok::<_, String>((assignment, message_id))
+            Ok::<_, String>(Some((assignment, message_id)))
         }
         .await;
 
         match result {
-            Ok((assignment, message_id)) => {
+            Ok(None) => continue,
+            Ok(Some((assignment, message_id))) => {
                 record.alert_status = "on".to_owned();
                 record.notifications_enabled = true;
                 record.assignment_handle = Some(assignment.assignment_handle);
@@ -5001,13 +5031,17 @@ async fn renew_expiring_fast_wallet_assignments(app: &AppHandle) -> Result<(), S
                 );
             }
             Err(error) => {
-                let expired = record
-                    .assignment_expires_at
-                    .is_none_or(|expires_at| expires_at <= current_time);
-                if expired {
-                    record.alert_status = "needs-attention".to_owned();
-                    record.notifications_enabled = false;
-                    let _ = fast_wallet::update(app, record.clone());
+                let failed_at = now();
+                let expired = record.assignment_expires_at.is_none_or(|end| end <= failed_at);
+                let status = fast_wallet_renewal::failure_status(
+                    record.notifications_enabled,
+                    record.worker_receipt_verified,
+                    record.assignment_expires_at,
+                    failed_at,
+                );
+                if status != record.alert_status {
+                    record.alert_status = status.to_owned();
+                    fast_wallet::update(app, record.clone())?;
                 }
                 diagnostics::record(
                     app,
@@ -5656,7 +5690,6 @@ async fn enable_encrypted_fast_wallet_alerts_inner(
     }
     let previous_record = record.clone();
     record.alert_status = "setting-up".to_owned();
-    record.notifications_enabled = false;
     record = fast_wallet::update(&app, record)?;
 
     let result = async {
@@ -5759,17 +5792,13 @@ async fn enable_encrypted_fast_wallet_alerts_inner(
             Ok(record)
         }
         Err((phase, error)) => {
-            if fast_wallet_enrollment::load_assignment(&record.id)?
-                .is_some_and(|assignment| assignment.expires_at > now())
-            {
-                record = previous_record;
-                record.alert_status = "on".to_owned();
-                record.notifications_enabled = true;
-                record.worker_receipt_verified = true;
-            } else {
-                record.alert_status = "needs-attention".to_owned();
-                record.notifications_enabled = false;
-            }
+            record = previous_record;
+            record.alert_status = fast_wallet_renewal::failure_status(
+                record.notifications_enabled,
+                record.worker_receipt_verified,
+                record.assignment_expires_at,
+                now(),
+            ).to_owned();
             let _ = fast_wallet::update(&app, record);
             diagnostics::record(
                 &app,
@@ -5857,6 +5886,7 @@ async fn check_fast_wallet_hosting(
                 &record.network,
                 assignment,
                 attempted_at,
+                &record.id,
             )
             .await
             {
@@ -5907,6 +5937,7 @@ async fn check_fast_wallet_hosting(
             &record.network,
             &assignment,
             attempted_at,
+            &record.id,
         )
         .await
         {
@@ -5964,6 +5995,11 @@ async fn turn_off_fast_wallet_alerts(
         "Turn off all Fast Wallet payment alerts on this device",
     )
     .await?;
+    // Serialize opt-out with enrollment and renewal for every affected wallet.
+    let _operations = fast_wallet::list(&app)?
+        .iter()
+        .map(|record| fast_wallet_hosting::HostingCheckGuard::acquire(&record.id))
+        .collect::<Result<Vec<_>, _>>()?;
     fast_wallet_enrollment::disable_delivery(&app).await?;
     desktop_notifications::disable_installation(&app)?;
     let mut updated = Vec::new();

@@ -16,6 +16,10 @@ use std::{
 const CONTRACT_VERSION: &str = "monero-fast-wallet-push.v2";
 
 pub trait NotificationSink: Send + Sync {
+    fn should_defer(&self, _watch: &WatchRegistration) -> bool {
+        false
+    }
+
     fn send(&self, watch: &WatchRegistration, output: &MatchedOutput) -> Result<()>;
 }
 
@@ -151,6 +155,9 @@ pub fn dispatch_pending_notifications(
 
         for mut grouped_outputs in pending_groups.into_values() {
             run.pending += 1;
+            if sink.should_defer(&watch) {
+                continue;
+            }
             match sink.send(&watch, &grouped_outputs[0]) {
                 Ok(()) => {
                     for output in &mut grouped_outputs {
@@ -412,6 +419,28 @@ mod tests {
         assert_eq!(run.sent, 0);
         assert_eq!(run.skipped_without_subscription, 1);
         assert!(sink.events.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn deferred_delivery_stays_pending_until_retry() {
+        struct Deferred;
+        impl NotificationSink for Deferred {
+            fn should_defer(&self, _: &WatchRegistration) -> bool {
+                true
+            }
+
+            fn send(&self, _: &WatchRegistration, _: &MatchedOutput) -> anyhow::Result<()> {
+                panic!("deferred output reached the network")
+            }
+        }
+
+        let store = Arc::new(InMemoryWatchStore::default());
+        store.upsert(watch(Some("subscription-1"))).unwrap();
+        store.upsert_match(output()).unwrap();
+        let run = dispatch_pending_notifications(store.clone(), &Deferred, 3).unwrap();
+        assert_eq!((run.pending, run.sent, run.failed), (1, 0, 0));
+        let retry = dispatch_pending_notifications(store, &RecordingSink::default(), 4).unwrap();
+        assert_eq!(retry.sent, 1);
     }
 
     #[test]
