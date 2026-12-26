@@ -11,7 +11,7 @@ export type LedgerPreparationProgress = {
 
 // Native verification blocks until the node lookup and Ledger checks finish.
 // Measure this stage locally, without guessing a completion percentage.
-function LedgerVerificationStatus() {
+export function LedgerVerificationStatus() {
   const { t } = useI18n();
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {

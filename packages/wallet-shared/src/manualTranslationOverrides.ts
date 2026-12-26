@@ -5,6 +5,7 @@ export type ManualTranslationLocale =
 type TranslationMap = Readonly<Record<string, string>>;
 
 const es: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': 'Ambas direcciones de la red principal conectan al mismo servidor de TEX8.',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     'Se está comprobando qué fondos siguen disponibles. Puede tardar varios minutos. Mantén tu Ledger conectado y desbloqueado. No se ha enviado ningún pago.',
   '{seconds}s elapsed': '{seconds} s transcurridos',
@@ -508,6 +509,7 @@ const es: TranslationMap = {
 };
 
 const ptBR: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': 'Os dois endereços da rede principal se conectam ao mesmo servidor da TEX8.',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     'Verificando quais fundos ainda estão disponíveis. Isso pode levar vários minutos. Mantenha o Ledger conectado e desbloqueado. Nenhum pagamento foi enviado.',
   '{seconds}s elapsed': '{seconds} s decorridos',
@@ -921,6 +923,7 @@ const ptBR: TranslationMap = {
 };
 
 const ru: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': 'Оба адреса основной сети ведут на один сервер TEX8.',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     'Проверяем, какие средства ещё доступны. Это может занять несколько минут. Оставьте Ledger подключённым и разблокированным. Платёж не отправлен.',
   '{seconds}s elapsed': 'Прошло {seconds} с',
@@ -1077,6 +1080,7 @@ const ru: TranslationMap = {
 };
 
 const vi: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': 'Cả hai địa chỉ mạng chính đều kết nối đến cùng một máy chủ TEX8.',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     'Đang kiểm tra số dư khả dụng. Quá trình này có thể mất vài phút. Hãy giữ Ledger kết nối và mở khóa. Chưa có khoản thanh toán nào được gửi.',
   '{seconds}s elapsed': 'Đã qua {seconds} giây',
@@ -1249,6 +1253,7 @@ const vi: TranslationMap = {
 };
 
 const id: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': 'Kedua alamat mainnet terhubung ke server TEX8 yang sama.',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     'Memeriksa dana yang masih tersedia. Proses ini bisa memakan waktu beberapa menit. Pastikan Ledger tetap terhubung dan tidak terkunci. Belum ada pembayaran yang dikirim.',
   '{seconds}s elapsed': '{seconds} dtk berlalu',
@@ -1503,6 +1508,7 @@ const id: TranslationMap = {
 };
 
 const fr: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': 'Les deux adresses du réseau principal pointent vers le même serveur TEX8.',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     'Vérification des fonds disponibles. Cela peut prendre plusieurs minutes. Gardez votre Ledger connecté et déverrouillé. Aucun paiement n’a été envoyé.',
   '{seconds}s elapsed': '{seconds} s écoulées',
@@ -1737,6 +1743,7 @@ const fr: TranslationMap = {
 };
 
 const fil: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': 'Parehong kumokonekta ang dalawang mainnet address sa iisang TEX8 server.',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     'Sinusuri kung magkano pa ang magagamit. Maaaring abutin ito ng ilang minuto. Panatilihing nakakonekta at naka-unlock ang Ledger. Wala pang naipadalang bayad.',
   '{seconds}s elapsed': 'Lumipas ang {seconds}s',
@@ -2118,6 +2125,7 @@ const fil: TranslationMap = {
 };
 
 const zhCN: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': '两个主网地址都连接到同一台 TEX8 服务器。',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     '正在检查哪些资金仍可使用。这可能需要几分钟。请保持 Ledger 连接并处于解锁状态。尚未发送任何付款。',
   '{seconds}s elapsed': '已过 {seconds} 秒',
@@ -2153,6 +2161,7 @@ const zhCN: TranslationMap = {
 };
 
 const zhTW: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': '兩個主網位址都連線至同一台 TEX8 伺服器。',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     '正在檢查哪些資金仍可使用。這可能需要幾分鐘。請保持 Ledger 連線並維持解鎖狀態。尚未傳送任何付款。',
   '{seconds}s elapsed': '已過 {seconds} 秒',
@@ -2205,6 +2214,7 @@ const zhTW: TranslationMap = {
 };
 
 const ko: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': '두 메인넷 주소 모두 같은 TEX8 서버에 연결됩니다.',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     '사용 가능한 잔액을 확인하고 있습니다. 몇 분 정도 걸릴 수 있습니다. Ledger를 연결하고 잠금 해제 상태로 유지하세요. 아직 송금되지 않았습니다.',
   '{seconds}s elapsed': '{seconds}초 경과',
@@ -2271,6 +2281,7 @@ const ko: TranslationMap = {
 };
 
 const ja: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': 'どちらのメインネットアドレスも同じ TEX8 サーバーに接続します。',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     '利用可能な残高を確認しています。数分かかることがあります。Ledger を接続し、ロックを解除したままにしてください。送金は行われていません。',
   '{seconds}s elapsed': '{seconds}秒経過',
@@ -2367,6 +2378,7 @@ const ja: TranslationMap = {
 };
 
 const ar: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': 'يتصل عنوانا الشبكة الرئيسية بخادم TEX8 نفسه.',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     'جارٍ التحقق من الرصيد المتاح. قد يستغرق ذلك عدة دقائق. أبقِ جهاز Ledger متصلاً ومفتوح القفل. لم تُرسل أي دفعة.',
   '{seconds}s elapsed': 'مرّت {seconds} ث',
@@ -2466,6 +2478,7 @@ const ar: TranslationMap = {
 };
 
 const ur: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': 'دونوں مین نیٹ پتے ایک ہی TEX8 سرور سے جڑتے ہیں۔',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     'دستیاب رقم کی جانچ ہو رہی ہے۔ اس میں کئی منٹ لگ سکتے ہیں۔ اپنا Ledger منسلک اور ان لاک رکھیں۔ کوئی ادائیگی نہیں بھیجی گئی۔',
   '{seconds}s elapsed': '{seconds} سیکنڈ گزرے',
@@ -2588,6 +2601,7 @@ const ur: TranslationMap = {
 };
 
 const hi: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': 'दोनों मेननेट पते एक ही TEX8 सर्वर से जुड़ते हैं।',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     'उपलब्ध राशि की जाँच हो रही है। इसमें कई मिनट लग सकते हैं। अपने Ledger को कनेक्ट और अनलॉक रखें। कोई भुगतान नहीं भेजा गया है।',
   '{seconds}s elapsed': '{seconds} सेकंड बीते',
@@ -2734,6 +2748,7 @@ const hi: TranslationMap = {
 };
 
 const uk: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': 'Обидві адреси основної мережі ведуть на той самий сервер TEX8.',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     'Перевіряємо, які кошти ще доступні. Це може тривати кілька хвилин. Залиште Ledger підключеним і розблокованим. Платіж не надіслано.',
   '{seconds}s elapsed': 'Минуло {seconds} с',
@@ -2900,6 +2915,7 @@ const uk: TranslationMap = {
 };
 
 const tr: TranslationMap = {
+  'Both mainnet addresses connect to the same TEX8 server.': 'Her iki ana ağ adresi de aynı TEX8 sunucusuna bağlanır.',
   'Checking which outputs are still available to spend. This can take several minutes. Keep your Ledger connected and unlocked. No payment has been sent.':
     'Kullanılabilir bakiye kontrol ediliyor. Bu işlem birkaç dakika sürebilir. Ledger cihazınızı bağlı ve kilidi açık tutun. Ödeme gönderilmedi.',
   '{seconds}s elapsed': '{seconds} sn geçti',

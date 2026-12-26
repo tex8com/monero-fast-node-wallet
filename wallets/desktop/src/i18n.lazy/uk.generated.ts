@@ -749,6 +749,7 @@ const createCatalog = () => ({
   "nodeStatus.torRoute": "Tor connection",
   "nodeStatus.torHint": "Wallet operations use the selected daemon through Tor integrated in the app.",
   "nodeStatus.clearnetRoute": "Clearnet connection",
+  "nodeStatus.sameServer": "Обидві адреси основної мережі ведуть на той самий сервер TEX8.",
   "nodeStatus.clearnetHint": "Preferred gRPC endpoint for fast public block downloads. The active sync path is shown separately.",
   "nodeStatus.blockSyncRoute": "Blockchain sync",
   "nodeStatus.endpointCheck": "gRPC endpoint check",

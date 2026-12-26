@@ -24,9 +24,8 @@ export function ledgerBalanceIsVerified(
   snapshot: WalletAuthoritativeSnapshot | null | undefined,
   initialVerificationComplete: boolean,
 ): boolean {
-  const pending = Number(snapshot?.pendingOutputKeyImageCount);
-  return Boolean(snapshot) && initialVerificationComplete
-    && Number.isSafeInteger(pending) && pending === 0;
+  const pending = snapshot?.pendingOutputKeyImageCount;
+  return initialVerificationComplete === true && (pending === 0 || pending === '0');
 }
 
 /** Display-only fallback while the Ledger spend status is still unverified. */

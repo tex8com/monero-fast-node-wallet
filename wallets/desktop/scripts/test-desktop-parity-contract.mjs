@@ -590,7 +590,10 @@ test('Ledger read-only setup and spent-output reconciliation are reachable throu
   assert.match(appSource, /desktopLedgerBalanceNeedsVerification/);
   assert.match(prepareSource, /ensure_ledger_hardware_session/);
   assert.match(prepareSource, /pendingOutputKeyImageCount/);
-  assert.match(hostSource, /ledger-hardware-session-validate/);
+  const session = rustFunction(hostSource, 'ensure_ledger_hardware_session');
+  assert.equal(session.match(/\.hardware_status\(&wallet_id\)/g)?.length, 1);
+  assert.match(session, /ledger_connection::prepare_existing/);
+  assert.match(reconcileSource, /set_ledger_verification[^;]*None[\s\S]*sync_ledger_key_images[\s\S]*verify_result[\s\S]*set_ledger_verification[^;]*Some/);
   assert.match(hostSource, /native_wallet::is_session_stale/);
   assert.match(commitSource, /ledger_hardware_session_key/);
   assert.match(commitSource, /legacy_send_plan::commit\([\s\S]*&transaction_wallet_id/);
@@ -646,7 +649,7 @@ test('every macOS Ledger wallet open reinstalls the native BLE callback contract
   assert.match(signingSession, /ledger_usb_available\(\)/);
   assert.match(signingSession, /if device_name == "Ledger:ble"/);
   assert.match(signingSession, /open_with_device\(/);
-  assert.match(signingSession, /previous_device\.as_deref\(\) != Some\(device_name\)/);
+  assert.match(signingSession, /s\.device_name != device_name/);
   assert.match(signingSession, /ledger-transport-switch-close/);
   assert.match(signingSession, /migrated\.ledger_transport = Some\("ble"\.to_owned\(\)\)/);
   assert.match(signingSession, /transport_unavailable_detail/);

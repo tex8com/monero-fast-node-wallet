@@ -1,0 +1,125 @@
+From 56c5b4d9f56703d1e23be6d19d514d8a7e00cc52 Mon Sep 17 00:00:00 2001
+From: TEX8 Monero Patch Integrator <monero-patches@tex8.local>
+Date: Fri, 25 Dec 2026 21:39:27 -0500
+Subject: [PATCH] wallet: reuse validated Ledger history only on the same chain
+ and daemon
+
+---
+ src/wallet/ledger_history_cache.h | 75 +++++++++++++++++++++++++++++++
+ src/wallet/wallet2.cpp            |  9 +++-
+ src/wallet/wallet2.h              |  2 +
+ 3 files changed, 85 insertions(+), 1 deletion(-)
+ create mode 100644 src/wallet/ledger_history_cache.h
+
+diff --git a/src/wallet/ledger_history_cache.h b/src/wallet/ledger_history_cache.h
+new file mode 100644
+index 0000000..6779665
+--- /dev/null
++++ b/src/wallet/ledger_history_cache.h
+@@ -0,0 +1,75 @@
++#pragma once
++#include <chrono>
++#include <cstdint>
++#include <string>
++#include <unordered_set>
++#include <vector>
++#include <utility>
++
++namespace tools
++{
++  // One wallet, one complete batch set, RAM only. No key images, balance,
++  // spent flags, mempool results, or credentials. A partial hit would disclose
++  // which ring candidates are new, so a miss refetches the entire set.
++  template<class Hash, class Entry>
++  class ledger_history_cache
++  {
++    using clock = std::chrono::steady_clock;
++    using ids = std::unordered_set<Hash>;
++    ids hashes;
++    std::vector<Entry> entries;
++    Hash anchor{};
++    uint64_t height = 0;
++    std::string daemon;
++    clock::time_point expires{};
++
++  public:
++    template<class Chain>
++    bool lookup(const ids &wanted, const Chain &chain, const std::string &endpoint,
++                std::vector<Entry> &out, clock::time_point now = clock::now()) const
++    {
++      if (entries.empty() || now >= expires || daemon != endpoint ||
++          height < chain.offset() || height >= chain.size() ||
++          chain[height] != anchor || hashes != wanted)
++        return false;
++      out = entries;
++      return true;
++    }
++
++    template<class Chain>
++    void remember(const ids &validated, const Chain &chain, const std::string &endpoint,
++                  const std::vector<Entry> &rows, clock::time_point now = clock::now())
++    {
++      if (rows.empty() || rows.size() > 4096 || rows.size() != validated.size() ||
++          chain.size() <= chain.offset() || chain[chain.size() - 1] == Hash{} ||
++          endpoint.empty() || endpoint.find("@") != std::string::npos)
++        return;
++      size_t remaining = 8 * 1024 * 1024;
++      std::vector<Entry> next;
++      next.reserve(rows.size());
++      for (const auto &row : rows)
++      {
++        // Only hash-checked, pruned v2 transactions on our scanned chain.
++        if (row.in_pool || !row.as_hex.empty() || !row.prunable_as_hex.empty() ||
++            row.pruned_as_hex.compare(0, 2, "02") != 0 ||
++            row.prunable_hash.size() != 64 || row.block_height >= chain.size() ||
++            row.pruned_as_hex.size() > remaining)
++          return;
++        remaining -= row.pruned_as_hex.size();
++        Entry clean{};
++        clean.pruned_as_hex = row.pruned_as_hex;
++        clean.prunable_hash = row.prunable_hash;
++        clean.block_height = row.block_height;
++        clean.block_timestamp = row.block_timestamp;
++        next.push_back(std::move(clean));
++      }
++      entries.clear();
++      hashes = validated;
++      height = chain.size() - 1;
++      anchor = chain[height];
++      daemon = endpoint;
++      expires = now + std::chrono::minutes(10);
++      entries.swap(next);
++    }
++  };
++}
+diff --git a/src/wallet/wallet2.cpp b/src/wallet/wallet2.cpp
+index ced630c..98ba350 100644
+--- a/src/wallet/wallet2.cpp
++++ b/src/wallet/wallet2.cpp
+@@ -16553,3 +16553,8 @@ uint64_t wallet2::import_key_images(const std::vector<std::pair<crypto::key_imag
+     outgoing_entries.reserve(spent_txids.size());
+-    auto next_spent_txid = spent_txids.begin();
++    // Spent status was fetched above. Reuse only the historical public
++    // payloads; the normal parser, txid and key-image checks below still run.
++    const bool cacheable = m_watch_only && m_trusted_daemon && outgoing_rpc_duration_ms != nullptr;
++    const bool reused_history = cacheable && m_ledger_history.lookup(
++        spent_txids, m_blockchain, m_daemon_address, outgoing_entries);
++    auto next_spent_txid = reused_history ? spent_txids.end() : spent_txids.begin();
+     const size_t outgoing_batch_count =
+@@ -16718,2 +16723,4 @@ uint64_t wallet2::import_key_images(const std::vector<std::pair<crypto::key_imag
+         "daemon did not return every requested outgoing transaction");
++    if (cacheable && !reused_history)
++      m_ledger_history.remember(returned_spent_txids, m_blockchain, m_daemon_address, outgoing_entries);
+     PERF_TIMER_STOP(import_key_images_F);
+diff --git a/src/wallet/wallet2.h b/src/wallet/wallet2.h
+index c22e0b5..21832b8 100644
+--- a/src/wallet/wallet2.h
++++ b/src/wallet/wallet2.h
+@@ -72,2 +72,3 @@
+ #include "wallet_errors.h"
++#include "ledger_history_cache.h"
+ #include "common/password.h"
+@@ -2124,2 +2125,3 @@ private:
+     hashchain m_blockchain;
++    ledger_history_cache<crypto::hash, cryptonote::COMMAND_RPC_GET_TRANSACTIONS::entry> m_ledger_history;
+     serializable_unordered_map<crypto::hash, unconfirmed_transfer_details> m_unconfirmed_txs;

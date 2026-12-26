@@ -115,8 +115,8 @@ upstream_tree=a496089372fe754ccc7cc0351d9f2670984b0f4f
 # password changes only after fresh validation over the current transport.
 # A cache at a prior verified tree may advance in place; a fresh checkout must
 # apply the complete series and reach `patched_tree` below.
-previous_patched_tree=4b1074f490698e031312af3dfa9ee1a2f31e4cb7
-previous_patch_count=106
+previous_patched_tree=758cc932ffb73b24cc096e74e73d302896b4d933
+previous_patch_count=107
 # Patch 0100 rejects already confirmed pool transactions, preserves confirmed
 # spend heights through pending timeouts, and repairs stale local spend/pool
 # metadata only from confirmed transaction hashes, rings and known Key Images.
@@ -126,7 +126,8 @@ previous_patch_count=106
 # Patch 0106 repairs a stalled historical gRPC stripe without restarting healthy lanes.
 # Patch 0107 reconciles wallet2 refresh, pool checks and the official RandomX
 # submodule with the TEX8 streaming and mobile build requirements.
-patched_tree=758cc932ffb73b24cc096e74e73d302896b4d933
+# Patch 0108 caches only validated public history for identical Ledger candidate sets.
+patched_tree=ef2ca68a99bf497c18543f50f3dd3399e44bb21c
 
 # The applied patch files in series are the source of truth. `git am` creates
 # a new local integration commit on every fresh checkout, so its SHA must not

@@ -439,7 +439,7 @@
 				MONERO_IOS_BUILD_ROOT = "$(SRCROOT)/../../../build";
 				MONERO_IOS_TARGET = "ios-device";
 				"MONERO_IOS_TARGET[sdk=iphonesimulator*]" = "ios-sim-arm64";
-				MONERO_PATCHED_SOURCE_TREE = 758cc932ffb73b24cc096e74e73d302896b4d933;
+				MONERO_PATCHED_SOURCE_TREE = ef2ca68a99bf497c18543f50f3dd3399e44bb21c;
 				MONERO_SOURCE_DIR = "$(MONERO_IOS_BUILD_ROOT)/monero-common-core-$(MONERO_PATCHED_SOURCE_TREE)";
 				MONERO_WALLET_CORE_LIBRARY = "$(MONERO_IOS_BUILD_ROOT)/ios-monero-link-manifests-$(MONERO_PATCHED_SOURCE_TREE)/$(MONERO_IOS_TARGET)/libtex8_monero_wallet_core.a";
 				MONERO_WALLET_URL_SCHEME = tex8monero;
@@ -537,7 +537,7 @@
 				MONERO_IOS_BUILD_ROOT = "$(SRCROOT)/../../../build";
 				MONERO_IOS_TARGET = "ios-device";
 				"MONERO_IOS_TARGET[sdk=iphonesimulator*]" = "ios-sim-arm64";
-				MONERO_PATCHED_SOURCE_TREE = 758cc932ffb73b24cc096e74e73d302896b4d933;
+				MONERO_PATCHED_SOURCE_TREE = ef2ca68a99bf497c18543f50f3dd3399e44bb21c;
 				MONERO_SOURCE_DIR = "$(MONERO_IOS_BUILD_ROOT)/monero-common-core-$(MONERO_PATCHED_SOURCE_TREE)";
 				MONERO_WALLET_CORE_LIBRARY = "$(MONERO_IOS_BUILD_ROOT)/ios-monero-link-manifests-$(MONERO_PATCHED_SOURCE_TREE)/$(MONERO_IOS_TARGET)/libtex8_monero_wallet_core.a";
 				MONERO_WALLET_URL_SCHEME = tex8monero;

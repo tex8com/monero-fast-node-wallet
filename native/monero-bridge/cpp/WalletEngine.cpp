@@ -4037,7 +4037,12 @@ class WalletEngine::Impl {
          {"mode", nodeOnlyRetry ? "node-only" : "ledger-and-node"},
          {"fullSpendOutputScan", fullSpendOutputScan ? "true" : "false"}});
     try {
-      result.importHeight = nodeOnlyRetry
+      // A failed node RPC can leave all key images durable. Recheck those
+      // images without staging them a second time. Both wallets remain locked.
+      const bool useCached = nodeOnlyRetry ||
+          (fullSpendOutputScan && destination->pendingOutputKeyImageCount() == 0);
+      throwIfWalletFailed(destination, "syncLedgerKeyImagesToViewWallet.pending");
+      result.importHeight = useCached
           ? destination->reconcileCachedKeyImagesWithStats(
                 result.spentAtomic,
                 result.unspentAtomic,
@@ -4135,6 +4140,10 @@ class WalletEngine::Impl {
     uint64_t authoritativeTargetHeight = 0;
     {
       std::lock_guard<std::mutex> coordinatorLock(coordinator->mutex);
+      if (fullSpendOutputScan && (!coordinator->configured ||
+          coordinator->configurationGeneration != configurationGeneration)) {
+        throw WalletEngineError("Ledger node changed during verification. Check again.");
+      }
       authoritativeTargetHeight = coordinator->status.targetHeight;
     }
     updateCachedSnapshot(*destinationSession, authoritativeTargetHeight);

@@ -114,3 +114,71 @@ mod tests {
         assert!(require_connected(r#"{"connected":true}"#.into()).is_ok());
     }
 }
+
+/// Require a complete node response for this exact cached scan revision.
+/// Missing counters and a newly scanned output both invalidate the result.
+pub fn verify_result(raw: &str, snapshot: &str) -> Result<(), String> {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Report {
+        verified_output_count: u64,
+        remaining_pending_output_count: u64,
+        spent_status_unspent_output_count: u64,
+        spent_status_blockchain_output_count: u64,
+        spent_status_pool_output_count: u64,
+        snapshot_revision: u64,
+    }
+    let invalid = || "Ledger spend verification is incomplete. Check again.".to_owned();
+    let report: Report = serde_json::from_str(raw).map_err(|_| invalid())?;
+    let state: serde_json::Value = serde_json::from_str(snapshot).map_err(|_| invalid())?;
+    let counter = |key: &str| {
+        let v = state.get(key)?;
+        v.as_u64().or_else(|| {
+            let text = v.as_str()?;
+            if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            text.parse().ok()
+        })
+    };
+    let counted = report
+        .spent_status_unspent_output_count
+        .checked_add(report.spent_status_blockchain_output_count)
+        .and_then(|n| n.checked_add(report.spent_status_pool_output_count));
+    if counted != Some(report.verified_output_count)
+        || report.remaining_pending_output_count != 0
+        || counter("pendingOutputKeyImageCount") != Some(0)
+        || counter("snapshotRevision") != Some(report.snapshot_revision)
+        || report.snapshot_revision == 0
+    {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
+#[test]
+fn failed_rpc_cannot_be_promoted_by_a_local_only_retry() {
+    use serde_json::json;
+    let state = r#"{"pendingOutputKeyImageCount":"0","snapshotRevision":"23"}"#;
+    let mut report = json!({"verifiedOutputCount":2,"remainingPendingOutputCount":0,
+        "spentStatusUnspentOutputCount":0,"spentStatusBlockchainOutputCount":0,
+        "spentStatusPoolOutputCount":0,"snapshotRevision":23});
+    assert!(verify_result(&report.to_string(), state).is_err());
+    report["verifiedOutputCount"] = json!(0);
+    assert!(verify_result(&report.to_string(), state).is_ok());
+    report["verifiedOutputCount"] = json!(2);
+    report["spentStatusBlockchainOutputCount"] = json!(1);
+    assert!(verify_result(&report.to_string(), state).is_err());
+    report["spentStatusPoolOutputCount"] = json!(1);
+    assert!(verify_result(&report.to_string(), state).is_ok());
+    for bad in [
+        "{}",
+        &state.replace("23", "24"),
+        &state.replace("\"0\"", "1"),
+        &state.replace("\"0\"", "null"),
+    ] {
+        assert!(verify_result(&report.to_string(), bad).is_err());
+    }
+    report["remainingPendingOutputCount"] = json!(1);
+    assert!(verify_result(&report.to_string(), state).is_err());
+}

@@ -2891,6 +2891,7 @@ fn enable_ledger_read_only(
                 &companion,
                 &wallet_id,
                 Some(&active_native_id),
+                true,
             );
         }
 
@@ -2924,6 +2925,7 @@ fn enable_ledger_read_only(
             &companion,
             &wallet_id,
             Some(&active_native_id),
+            true,
         );
     }
 
@@ -2947,6 +2949,7 @@ fn enable_ledger_read_only(
         &companion_response.wallet,
         &companion_response.wallet_id,
         Some(&active_native_id),
+        true,
     )
 }
 
@@ -2962,6 +2965,7 @@ fn bind_ledger_read_session(
     companion: &wallet_registry::RegisteredWallet,
     companion_native_id: &str,
     hardware_native_id: Option<&str>,
+    activate: bool,
 ) -> Result<WalletOperationResponse, String> {
     let preserve_hardware_for_reconciliation = source.ledger_key_images_verified_height.is_none();
     if !preserve_hardware_for_reconciliation {
@@ -3004,7 +3008,14 @@ fn bind_ledger_read_session(
     );
     drop(open_sessions);
 
-    let source = wallet_registry::upsert(app, source.clone())?;
+    // A background check may finish after the user selected another wallet.
+    // Never re-activate it or overwrite concurrent edits with the old record.
+    let source = if activate {
+        wallet_registry::upsert(app, source.clone())?
+    } else {
+        registry.wallets.into_iter().find(|w| w.id == source.id)
+            .ok_or_else(|| "Ledger registration changed.".to_owned())?
+    };
     diagnostics::record(
         app,
         "ledger.read-session-activated",
@@ -3191,6 +3202,11 @@ fn synchronize_and_verify_ledger_signing_session(
             .to_owned()
     })?;
 
+    let companion = registry.wallets.iter().find(|w| w.kind == "view-only"
+        && w.source_wallet_id.as_deref() == Some(source.id.as_str()))
+        .ok_or_else(|| "Missing Ledger viewing wallet.".to_owned())?;
+    wallet_registry::set_ledger_verification(app, source, companion, None)?;
+
     // Freeze the canonical scanner at one exact state. Core then atomically
     // adopts its cursor and public cache, re-derives every owned output and Key
     // Image on the connected Ledger, and rejects any copied spend-state
@@ -3270,6 +3286,7 @@ fn synchronize_and_verify_ledger_signing_session(
         Err(error) => { let _ = resume; return Err(error); }
     };
     resume?;
+    wallet_registry::set_ledger_verification(app, source, companion, Some(verified_height))?;
     diagnostics::record(
         app,
         "ledger.hardware-signing-scan-state-adopted",
@@ -3309,20 +3326,19 @@ fn ensure_ledger_hardware_session(
     );
     // Change the device driver only between complete operations. Opening the
     // encrypted wallet and priming its companion still verify the identity.
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct HardwareStatus {
+        device_name: String,
+        connected: bool,
+    }
+    let mut existing = None;
     if let Some(wallet_id) = wallet_session_id(sessions, &signing_session_key)? {
-        let status =
-            lock_native_wallet(app, state, "ledger-transport-verify")?.hardware_status(&wallet_id);
-        let previous_device = status
-            .as_ref()
-            .ok()
-            .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
-            .and_then(|value| {
-                value
-                    .get("deviceName")
-                    .and_then(serde_json::Value::as_str)
-                    .map(str::to_owned)
-            });
-        if status.is_ok() && previous_device.as_deref() != Some(device_name) {
+        let status = lock_native_wallet(app, state, "ledger-transport-verify")?
+            .hardware_status(&wallet_id)
+            .and_then(|raw| serde_json::from_str::<HardwareStatus>(&raw)
+                .map_err(|_| "Invalid Ledger connection status.".to_owned()));
+        if status.as_ref().is_ok_and(|s| s.device_name != device_name) {
             lock_native_wallet(app, state, "ledger-transport-switch-close")?
                 .close(&wallet_id, true)?;
             sessions
@@ -3335,17 +3351,12 @@ fn ensure_ledger_hardware_session(
                 "ledger.hardware-transport-session-reset",
                 &[("transport", transport.to_owned())],
             );
+        } else {
+            existing = Some((wallet_id, status));
         }
     }
-    if let Some(wallet_id) = wallet_session_id(sessions, &signing_session_key)? {
-        let status = lock_native_wallet(app, state, "ledger-hardware-session-validate")?
-            .hardware_status(&wallet_id);
-        let connected = status
-            .as_ref()
-            .ok()
-            .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
-            .and_then(|value| value.get("connected").and_then(serde_json::Value::as_bool))
-            == Some(true);
+    if let Some((wallet_id, status)) = existing {
+        let connected = status.as_ref().is_ok_and(|s| s.connected);
         let prepared = ledger_connection::prepare_existing(
             connected,
             usb_present,
@@ -3569,7 +3580,7 @@ async fn reconcile_ledger_balance(
         if source.kind != "hardware" || source.role.as_deref().unwrap_or("standard") != "standard" {
             return Err("Choose the normal Ledger wallet to verify its balance.".to_owned());
         }
-        let mut companion = registry
+        let companion = registry
             .wallets
             .iter()
             .find(|wallet| {
@@ -3606,15 +3617,16 @@ async fn reconcile_ledger_balance(
         diagnostics::record(&background_app, "ledger.key-images-started", &[]);
         let native = lock_native_wallet(&background_app, &state, "ledger-key-images")?;
         let view_height = synchronized_wallet_height(&native.snapshot(&view_only_wallet_id)?)?;
+        wallet_registry::set_ledger_verification(&background_app, &source, &companion, None)?;
         let result = native.sync_ledger_key_images(&hardware_wallet_id, &view_only_wallet_id)?;
+        let snapshot = native.snapshot(&view_only_wallet_id)?;
+        ledger_connection::verify_result(&result, &snapshot)?;
+        if synchronized_wallet_height(&snapshot)? != view_height {
+            return Err("Ledger wallet height changed during verification. Check again.".into());
+        }
         drop(native);
-
-        companion.ledger_key_images_verified_at = Some(now());
-        companion.ledger_key_images_verified_height = Some(view_height);
-        source.ledger_key_images_verified_at = companion.ledger_key_images_verified_at;
+        wallet_registry::set_ledger_verification(&background_app, &source, &companion, Some(view_height))?;
         source.ledger_key_images_verified_height = Some(view_height);
-        wallet_registry::upsert_inactive(&background_app, source.clone())?;
-        wallet_registry::upsert_inactive(&background_app, companion.clone())?;
         // Key images are now durable in the encrypted companion. The physical
         // Ledger session is no longer needed for viewing and can be closed without
         // affecting balance reads or future background scans.
@@ -3626,6 +3638,7 @@ async fn reconcile_ledger_balance(
             &companion,
             &view_only_wallet_id,
             Some(&hardware_wallet_id),
+            false,
         )?;
         diagnostics::record(
             &background_app,
@@ -9142,7 +9155,7 @@ fn prepare_send_binding(app: &AppHandle, binding: &mut send_plan::Binding) -> Re
     synchronized_wallet_height(&read_snapshot)?;
     if binding.source.kind == "registered" {
         let registry = wallet_registry::list(app)?;
-        let mut source = registry
+        let source = registry
             .wallets
             .iter()
             .find(|r| r.id == binding.source.id)
@@ -9160,7 +9173,7 @@ fn prepare_send_binding(app: &AppHandle, binding: &mut send_plan::Binding) -> Re
             // and the node spend-status check once. Opening the device above
             // authenticates only its view capability; it never repeats the
             // expensive complete scan-state adoption.
-            let verified_height = synchronize_and_verify_ledger_signing_session(
+            synchronize_and_verify_ledger_signing_session(
                 app,
                 &state,
                 &sessions,
@@ -9169,16 +9182,6 @@ fn prepare_send_binding(app: &AppHandle, binding: &mut send_plan::Binding) -> Re
                 0,
                 "wallet-send-plan",
             )?;
-            source.ledger_key_images_verified_at = Some(now());
-            source.ledger_key_images_verified_height = Some(verified_height);
-            wallet_registry::upsert_inactive(app, source.clone())?;
-            if let Some(mut companion) = registry.wallets.iter().find(|r| {
-                r.kind == "view-only" && r.source_wallet_id.as_deref() == Some(source.id.as_str())
-            }).cloned() {
-                companion.ledger_key_images_verified_at = source.ledger_key_images_verified_at;
-                companion.ledger_key_images_verified_height = Some(verified_height);
-                wallet_registry::upsert_inactive(app, companion)?;
-            }
             binding.signing_wallet_id = hardware;
         }
     }
@@ -9670,7 +9673,7 @@ async fn prepare_transaction(
                         verified_registration_account_index(&registration, account_index)?;
                     let signing_source =
                         ledger_signing_source_registration(&registry, &registration)?;
-                    if signing_source.ledger_key_images_verified_at.is_none() {
+                    if !signing_source.ledger_spend_verified || signing_source.ledger_key_images_verified_at.is_none() {
                         return Err("Check spend outputs with Ledger before sending.".to_owned());
                     }
                     let snapshot_raw =

@@ -854,7 +854,8 @@ extern "C" Tex8DesktopResult tex8_desktop_wallet_sync_ledger_key_images(
     const char* view_only_wallet_id) noexcept {
   return invoke(core, [&] {
     const auto result = core->engine.syncLedgerKeyImagesToViewWallet(
-        input(hardware_wallet_id), input(view_only_wallet_id));
+        input(hardware_wallet_id), input(view_only_wallet_id),
+        /*fullSpendOutputScan=*/true);
     std::ostringstream json;
     json << "{\"importHeight\":" << result.importHeight
          << ",\"spentAtomic\":" << jsonString(std::to_string(result.spentAtomic))

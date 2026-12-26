@@ -44,6 +44,9 @@ pub struct RegisteredWallet {
     pub ledger_key_images_verified_at: Option<u64>,
     #[serde(default)]
     pub ledger_key_images_verified_height: Option<u64>,
+    // Older releases could stamp a local-only check. Require one fresh RPC.
+    #[serde(default)]
+    pub ledger_spend_verified: bool,
     pub created_at: u64,
     pub last_opened_at: u64,
 }
@@ -88,6 +91,7 @@ pub fn software_wallet(
         ledger_transport: None,
         ledger_key_images_verified_at: None,
         ledger_key_images_verified_height: None,
+        ledger_spend_verified: false,
         created_at: timestamp,
         last_opened_at: timestamp,
     }
@@ -117,6 +121,7 @@ pub fn hardware_wallet(
         ledger_transport: None,
         ledger_key_images_verified_at: None,
         ledger_key_images_verified_height: None,
+        ledger_spend_verified: false,
         created_at: timestamp,
         last_opened_at: timestamp,
     }
@@ -148,12 +153,24 @@ pub fn ledger_read_only_wallet(
         ledger_transport: None,
         ledger_key_images_verified_at: None,
         ledger_key_images_verified_height: None,
+        ledger_spend_verified: false,
         created_at: timestamp,
         last_opened_at: timestamp,
     }
 }
 
 pub fn load(app: &AppHandle) -> Result<WalletRegistry, String> {
+    let _guard = registry_lock()?;
+    load_locked(app)
+}
+
+fn registry_lock() -> Result<std::sync::MutexGuard<'static, ()>, String> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock()
+        .map_err(|_| "Wallet registry is busy.".to_owned())
+}
+
+fn load_locked(app: &AppHandle) -> Result<WalletRegistry, String> {
     let path = registry_path(app)?;
     match fs::read_to_string(path) {
         Ok(value) => {
@@ -173,8 +190,61 @@ pub fn load(app: &AppHandle) -> Result<WalletRegistry, String> {
     }
 }
 
+// None is a durable in-progress/failed marker. Preserve the initial
+// pairing timestamp so a failed refresh cannot trigger automatic device work.
+pub fn set_ledger_verification(
+    app: &AppHandle,
+    source: &RegisteredWallet,
+    companion: &RegisteredWallet,
+    height: Option<u64>,
+) -> Result<(), String> {
+    let _guard = registry_lock()?;
+    let mut registry = load_locked(app)?;
+    update_ledger_pair(&mut registry, source, companion, height)?;
+    save(app, registry)
+}
+
+fn update_ledger_pair(
+    registry: &mut WalletRegistry,
+    source: &RegisteredWallet,
+    companion: &RegisteredWallet,
+    height: Option<u64>,
+) -> Result<(), String> {
+    for expected in [source, companion] {
+        if !registry.wallets.iter().any(|w| {
+            w.id == expected.id
+                && w.created_at == expected.created_at
+                && w.kind == expected.kind
+                && w.network == expected.network
+                && w.source_wallet_id == expected.source_wallet_id
+                && w.wallet_name == expected.wallet_name
+        }) {
+            return Err("Ledger registration changed. Reopen the wallet.".into());
+        }
+    }
+    if source.kind != "hardware"
+        || companion.kind != "view-only"
+        || companion.source_wallet_id.as_deref() != Some(source.id.as_str())
+        || source.network != companion.network
+    {
+        return Err("Invalid Ledger wallet pair.".into());
+    }
+    let timestamp = now();
+    for wallet in &mut registry.wallets {
+        if wallet.id == source.id || wallet.id == companion.id {
+            wallet.ledger_spend_verified = height.is_some();
+            if let Some(height) = height {
+                wallet.ledger_key_images_verified_at = Some(timestamp);
+                wallet.ledger_key_images_verified_height = Some(height);
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn upsert(app: &AppHandle, mut wallet: RegisteredWallet) -> Result<RegisteredWallet, String> {
-    let mut registry = load(app)?;
+    let _guard = registry_lock()?;
+    let mut registry = load_locked(app)?;
     upsert_into_registry(&mut registry, &mut wallet);
     registry.active_wallet_id = Some(wallet.id.clone());
     save(app, registry)?;
@@ -185,7 +255,8 @@ pub fn upsert_inactive(
     app: &AppHandle,
     mut wallet: RegisteredWallet,
 ) -> Result<RegisteredWallet, String> {
-    let mut registry = load(app)?;
+    let _guard = registry_lock()?;
+    let mut registry = load_locked(app)?;
     upsert_into_registry(&mut registry, &mut wallet);
     save(app, registry)?;
     Ok(wallet)
@@ -198,7 +269,14 @@ fn upsert_into_registry(registry: &mut WalletRegistry, wallet: &mut RegisteredWa
         .iter()
         .position(|item| item.id == wallet.id)
     {
-        wallet.created_at = registry.wallets[index].created_at;
+        let existing = &registry.wallets[index];
+        wallet.created_at = existing.created_at;
+        // Only the paired update may publish a successful Ledger check.
+        if wallet.kind == existing.kind && wallet.source_wallet_id == existing.source_wallet_id {
+            wallet.ledger_spend_verified = existing.ledger_spend_verified;
+            wallet.ledger_key_images_verified_at = existing.ledger_key_images_verified_at;
+            wallet.ledger_key_images_verified_height = existing.ledger_key_images_verified_height;
+        }
         if wallet.display_name.is_none() {
             wallet.display_name = registry.wallets[index].display_name.clone();
         }
@@ -222,7 +300,8 @@ pub fn list(app: &AppHandle) -> Result<WalletRegistry, String> {
 }
 
 pub fn mark_seed_backed_up(app: &AppHandle, wallet_id: &str) -> Result<RegisteredWallet, String> {
-    let mut registry = load(app)?;
+    let _guard = registry_lock()?;
+    let mut registry = load_locked(app)?;
     let wallet = registry
         .wallets
         .iter_mut()
@@ -243,7 +322,8 @@ pub fn rename_wallet(
     display_name: &str,
 ) -> Result<RegisteredWallet, String> {
     let display_name = validate_display_name(display_name)?;
-    let mut registry = load(app)?;
+    let _guard = registry_lock()?;
+    let mut registry = load_locked(app)?;
     let wallet = registry
         .wallets
         .iter_mut()
@@ -259,7 +339,8 @@ pub fn rename_wallet(
 /// and any hardware device remain untouched so the wallet can be imported or
 /// opened again later.
 pub fn remove(app: &AppHandle, wallet_id: &str) -> Result<WalletRegistry, String> {
-    let registry = remove_from_registry(load(app)?, wallet_id)?;
+    let _guard = registry_lock()?;
+    let registry = remove_from_registry(load_locked(app)?, wallet_id)?;
     save(app, registry.clone())?;
     Ok(registry)
 }
@@ -367,8 +448,11 @@ fn repair_legacy_ledger_fast_sources(registry: &mut WalletRegistry) {
 }
 
 fn save(app: &AppHandle, registry: WalletRegistry) -> Result<(), String> {
+    save_at(registry_path(app)?, registry)
+}
+
+fn save_at(path: PathBuf, registry: WalletRegistry) -> Result<(), String> {
     let registry = normalize(registry)?;
-    let path = registry_path(app)?;
     let directory = path
         .parent()
         .ok_or_else(|| "Wallet data directory is unavailable.".to_owned())?;
@@ -679,5 +763,76 @@ mod tests {
         .expect("wallet is removed");
         assert!(registry.wallets.is_empty());
         assert!(registry.active_wallet_id.is_none());
+    }
+    #[test]
+    fn ledger_failure_survives_restart_and_stale_upserts() {
+        let source = hardware_wallet("ledger-1", "mainnet", Some(42), None, None, None);
+        let companion = ledger_read_only_wallet("read-1", "mainnet", Some(42), &source.id);
+        let mut registry = WalletRegistry::default();
+        registry.wallets = vec![source.clone(), companion.clone()];
+        super::update_ledger_pair(&mut registry, &source, &companion, Some(42)).unwrap();
+        let mut stale = registry.wallets[0].clone();
+        super::update_ledger_pair(&mut registry, &source, &companion, None).unwrap();
+        super::upsert_into_registry(&mut registry, &mut stale);
+        let mut restored: WalletRegistry =
+            serde_json::from_slice(&serde_json::to_vec(&registry).unwrap()).unwrap();
+        assert!(restored.wallets.iter().all(|w| !w.ledger_spend_verified));
+        restored.wallets[0].display_name = Some("renamed".into());
+        super::update_ledger_pair(&mut restored, &source, &companion, Some(56)).unwrap();
+        assert_eq!(restored.wallets[0].display_name.as_deref(), Some("renamed"));
+        assert!(restored
+            .wallets
+            .iter()
+            .all(|w| w.ledger_spend_verified && w.ledger_key_images_verified_height == Some(56)));
+        restored.wallets.pop();
+        assert!(super::update_ledger_pair(&mut restored, &source, &companion, None).is_err());
+        assert!(restored.wallets[0].ledger_spend_verified);
+    }
+    #[test]
+    fn failed_pair_save_leaves_both_records_unverified_on_disk() {
+        let source = hardware_wallet("ledger-1", "mainnet", Some(42), None, None, None);
+        let companion = ledger_read_only_wallet("read-1", "mainnet", Some(42), &source.id);
+        let mut registry = WalletRegistry {
+            wallets: vec![source.clone(), companion.clone()],
+            ..WalletRegistry::default()
+        };
+        let dir = std::env::temp_dir().join(format!(
+            "mfw-registry-{}-{}",
+            std::process::id(),
+            super::now()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        let path = dir.join("test.json");
+        super::save_at(path.clone(), registry.clone()).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        super::update_ledger_pair(&mut registry, &source, &companion, Some(58)).unwrap();
+        // A directory at the staging path simulates a failed write without
+        // touching any real wallet data, including when run with elevated access.
+        let staging = path.with_extension("json.tmp");
+        std::fs::create_dir(&staging).unwrap();
+        assert!(super::save_at(path.clone(), registry.clone()).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        std::fs::remove_dir(staging).unwrap();
+        super::save_at(path.clone(), registry).unwrap();
+        let restored: WalletRegistry =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert!(restored.wallets.iter().all(|w| w.ledger_spend_verified));
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn legacy_timestamp_is_not_proof_of_node_success() {
+        let mut source = hardware_wallet("ledger-1", "mainnet", Some(42), None, None, None);
+        source.ledger_key_images_verified_at = Some(123);
+        source.ledger_key_images_verified_height = Some(456);
+        let mut legacy = serde_json::to_value(source).unwrap();
+        legacy
+            .as_object_mut()
+            .unwrap()
+            .remove("ledgerSpendVerified");
+        let decoded: super::RegisteredWallet = serde_json::from_value(legacy).unwrap();
+        assert!(!decoded.ledger_spend_verified);
+        assert_eq!(decoded.ledger_key_images_verified_at, Some(123));
     }
 }

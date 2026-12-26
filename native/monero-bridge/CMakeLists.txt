@@ -303,6 +303,12 @@ target_include_directories(monero_wallet_close_barrier
 target_compile_features(monero_wallet_close_barrier PRIVATE cxx_std_17)
 target_link_libraries(monero_wallet_close_barrier PRIVATE Threads::Threads)
 
+if(MONERO_SOURCE_DIR AND EXISTS "${MONERO_SOURCE_DIR}/src/wallet/ledger_history_cache.h")
+  add_executable(monero_wallet_ledger_history_cache proof/ledger_history_cache.cpp)
+  target_include_directories(monero_wallet_ledger_history_cache PRIVATE "${MONERO_SOURCE_DIR}/src/wallet")
+  target_compile_features(monero_wallet_ledger_history_cache PRIVATE cxx_std_17)
+endif()
+
 add_executable(monero_wallet_ledger_companion_preparation
   proof/ledger_companion_preparation.cpp
 )
@@ -365,6 +371,9 @@ if(MONERO_WALLET_BRIDGE_ENABLE_SANITIZERS)
     if(NOT MONERO_WALLET_BRIDGE_WITH_MONERO)
       list(APPEND sanitizer_targets monero_wallet_bridge_security_boundary)
     endif()
+    if(TARGET monero_wallet_ledger_history_cache)
+      list(APPEND sanitizer_targets monero_wallet_ledger_history_cache)
+    endif()
     foreach(sanitizer_target IN LISTS sanitizer_targets)
       target_compile_options(
         ${sanitizer_target}
@@ -381,6 +390,9 @@ if(MONERO_WALLET_BRIDGE_ENABLE_SANITIZERS)
 endif()
 
 enable_testing()
+if(TARGET monero_wallet_ledger_history_cache)
+  add_test(NAME monero_wallet_ledger_history_cache COMMAND monero_wallet_ledger_history_cache)
+endif()
 add_test(NAME monero_wallet_bridge_smoke COMMAND monero_wallet_bridge_smoke)
 if(NOT MONERO_WALLET_BRIDGE_WITH_MONERO)
   add_test(
