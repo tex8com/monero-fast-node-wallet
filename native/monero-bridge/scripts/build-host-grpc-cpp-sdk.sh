@@ -21,6 +21,9 @@ sdk_deployment_target=""
 if [[ "$(uname -s)" == "Darwin" ]]; then
   sdk_deployment_target="${MACOSX_DEPLOYMENT_TARGET:-12.0}"
   cmake_platform_args+=(
+    # New Xcode SDKs declare pipe2 even for older deployment targets.
+    # Use the portable c-ares wake pipe on macOS 12.
+    "-DHAVE_PIPE2:INTERNAL=0"
     "-DCMAKE_OSX_ARCHITECTURES=arm64"
     "-DCMAKE_OSX_DEPLOYMENT_TARGET=${sdk_deployment_target}"
   )

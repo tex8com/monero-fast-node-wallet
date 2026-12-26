@@ -362,6 +362,11 @@ while IFS= read -r grpc_link_flag; do
   # zlib is force-loaded from the pinned static SDK above. A plain -lz would
   # otherwise select the sibling dylib and leave an unbundled @rpath in .app.
   [[ "${grpc_link_flag}" == "-lz" ]] && continue
+  # Cargo can put the older depends/Protobuf ahead of the gRPC SDK via
+  # OpenSSL's library search path. Link the archive matching protoc directly.
+  if [[ "${grpc_link_flag}" == "-lprotobuf" ]]; then
+    grpc_link_flag="${grpc_sdk_prefix}/lib/libprotobuf.a"
+  fi
   [[ -n "${grpc_link_flag}" ]] && link_args+=("${grpc_link_flag}")
 done < <(
   PKG_CONFIG_LIBDIR="${grpc_sdk_prefix}/lib/pkgconfig:${grpc_sdk_prefix}/share/pkgconfig" \
