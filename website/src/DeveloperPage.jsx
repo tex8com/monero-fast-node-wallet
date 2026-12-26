@@ -1,4 +1,4 @@
-const repositoryUrl = "https://github.com/tex8com/monero-fast-wallet";
+const repositoryUrl = "https://github.com/tex8com/monero-fast-node-wallet";
 
 const documentation = {
   de: {

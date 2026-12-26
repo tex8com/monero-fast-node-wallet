@@ -738,7 +738,7 @@ current state of a later modified working copy.
 
 ---
 
-**Repository:** <https://github.com/tex8com/monero-fast-wallet><br>
+**Repository:** <https://github.com/tex8com/monero-fast-node-wallet><br>
 **Monero fork:** <https://github.com/tex8com/monero><br>
 **MFN source:** [`node/mfn-monero-fast-node/`](node/mfn-monero-fast-node/)<br>
 **MFM source:** [`tools/mfw-miner/`](tools/mfw-miner/)

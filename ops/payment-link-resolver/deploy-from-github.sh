@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO="${REPO:-git@github.com:tex8com/monero-fast-wallet.git}"
+REPO="${REPO:-git@github.com:tex8com/monero-fast-node-wallet.git}"
 BRANCH="${BRANCH:-main}"
 COMMIT="${1:-${COMMIT:-}}"
 DEPLOY_USER="${DEPLOY_USER:-server}"
@@ -169,8 +169,8 @@ ensure_env PAYMENT_LINK_DB "$DATABASE_PATH"
 ensure_env PAYMENT_LINK_STORAGE_KEY "$(openssl rand -hex 32)"
 ensure_env PAYMENT_LINK_PUBLIC_ORIGIN https://xmr.tex8.com
 ensure_env PAYMENT_LINK_ANDROID_INSTALL_URL https://tex8.com/xmr/
-ensure_env PAYMENT_LINK_IOS_INSTALL_URL https://github.com/tex8com/monero-fast-wallet/releases
-ensure_env PAYMENT_LINK_DESKTOP_INSTALL_URL https://github.com/tex8com/monero-fast-wallet/releases
+ensure_env PAYMENT_LINK_IOS_INSTALL_URL https://github.com/tex8com/monero-fast-node-wallet/releases
+ensure_env PAYMENT_LINK_DESKTOP_INSTALL_URL https://github.com/tex8com/monero-fast-node-wallet/releases
 ensure_env PAYMENT_LINK_TTL_SECONDS 604800
 
 install -o root -g root -m 0644 \

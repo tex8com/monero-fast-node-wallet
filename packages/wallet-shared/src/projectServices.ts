@@ -29,7 +29,7 @@ export type ProjectServiceLink = {
 
 export const PROJECT_PAGE_CLEARNET_ORIGIN = 'https://xmr.tex8.com';
 export const PROJECT_SOURCE_URL =
-  'https://github.com/tex8com/monero-fast-wallet';
+  'https://github.com/tex8com/monero-fast-node-wallet';
 
 /**
  * The public project-page addresses shown by the landing page and both wallet

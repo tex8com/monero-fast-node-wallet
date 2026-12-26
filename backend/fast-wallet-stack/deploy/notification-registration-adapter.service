@@ -1,6 +1,6 @@
 [Unit]
 Description=Monero Fast Wallet app-integrity registration adapter
-Documentation=https://github.com/tex8com/monero-fast-wallet
+Documentation=https://github.com/tex8com/monero-fast-node-wallet
 Wants=network-online.target
 After=network-online.target
 

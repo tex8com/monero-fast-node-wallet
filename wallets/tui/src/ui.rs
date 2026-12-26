@@ -3005,7 +3005,7 @@ fn draw_project(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
             )));
         }
         lines.push(Line::from(Span::styled(
-            "  ›  Source code   github.com/tex8com/monero-fast-wallet",
+            "  ›  Source code   github.com/tex8com/monero-fast-node-wallet",
             Style::default().fg(ORANGE_SOFT),
         )));
         frame.render_widget(Paragraph::new(lines), rect);

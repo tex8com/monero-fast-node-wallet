@@ -252,12 +252,12 @@ async fn main() -> Result<()> {
     )?;
     let ios_install_url = https_url(
         &env::var("PAYMENT_LINK_IOS_INSTALL_URL").unwrap_or_else(|_| {
-            "https://github.com/tex8com/monero-fast-wallet/releases".to_owned()
+            "https://github.com/tex8com/monero-fast-node-wallet/releases".to_owned()
         }),
     )?;
     let desktop_install_url = https_url(
         &env::var("PAYMENT_LINK_DESKTOP_INSTALL_URL").unwrap_or_else(|_| {
-            "https://github.com/tex8com/monero-fast-wallet/releases".to_owned()
+            "https://github.com/tex8com/monero-fast-node-wallet/releases".to_owned()
         }),
     )?;
     let ttl_seconds = env::var("PAYMENT_LINK_TTL_SECONDS")

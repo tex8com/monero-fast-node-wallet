@@ -119,27 +119,27 @@ test("download formats stay visible with a concrete alpha release and honest pla
   assert.match(app, /import\s*\{[^}]*walletReleases[^}]*\}\s*from\s*["']\.\/content/);
   assert.doesNotMatch(app, /nodeReleaseUrl|nodeRepositoryUrl/);
   assert.equal(releaseTag, "v1.0.116-macos-alpha.2");
-  assert.equal(releaseUrl, "https://github.com/tex8com/monero-fast-wallet/releases/tag/v1.0.116-macos-alpha.2");
+  assert.equal(releaseUrl, "https://github.com/tex8com/monero-fast-node-wallet/releases/tag/v1.0.116-macos-alpha.2");
   assert.doesNotMatch(releaseUrl, /releases\/latest/);
   assert.deepEqual(walletReleases, {
     android: {
       version: "1.0.116", package: "apk", releaseTag: "v1.0.116-alpha.1",
-      releaseUrl: "https://github.com/tex8com/monero-fast-wallet/releases/tag/v1.0.116-alpha.1",
-      downloadUrl: "https://github.com/tex8com/monero-fast-wallet/releases/download/v1.0.116-alpha.1/Monero-Fast-Wallet-1.0.116-android-arm64-v8a.apk",
+      releaseUrl: "https://github.com/tex8com/monero-fast-node-wallet/releases/tag/v1.0.116-alpha.1",
+      downloadUrl: "https://github.com/tex8com/monero-fast-node-wallet/releases/download/v1.0.116-alpha.1/Monero-Fast-Wallet-1.0.116-android-arm64-v8a.apk",
       sha256: "09f5fed3178802f2f4e7831857d3dd724af4c4981bf69e2e4c269cb37e196269",
       size: 78998012, alpha: 1,
     },
     macos: {
       version: "1.0.116", package: "dmg", releaseTag: "v1.0.116-macos-alpha.2",
-      releaseUrl: "https://github.com/tex8com/monero-fast-wallet/releases/tag/v1.0.116-macos-alpha.2",
-      downloadUrl: "https://github.com/tex8com/monero-fast-wallet/releases/download/v1.0.116-macos-alpha.2/Monero-Fast-Wallet-1.0.116-macos-arm64.dmg",
+      releaseUrl: "https://github.com/tex8com/monero-fast-node-wallet/releases/tag/v1.0.116-macos-alpha.2",
+      downloadUrl: "https://github.com/tex8com/monero-fast-node-wallet/releases/download/v1.0.116-macos-alpha.2/Monero-Fast-Wallet-1.0.116-macos-arm64.dmg",
       sha256: "aff9c7e23e406b97d58ed8fb4232cac01897b1b8991313e44a93da7a892541ac",
       size: 304832066, alpha: 2,
     },
     windows: {
       version: "1.0.116", package: "exe", releaseTag: "v1.0.116-windows-alpha.1",
-      releaseUrl: "https://github.com/tex8com/monero-fast-wallet/releases/tag/v1.0.116-windows-alpha.1",
-      downloadUrl: "https://github.com/tex8com/monero-fast-wallet/releases/download/v1.0.116-windows-alpha.1/Monero-Fast-Wallet-1.0.116-windows-arm64-setup.exe",
+      releaseUrl: "https://github.com/tex8com/monero-fast-node-wallet/releases/tag/v1.0.116-windows-alpha.1",
+      downloadUrl: "https://github.com/tex8com/monero-fast-node-wallet/releases/download/v1.0.116-windows-alpha.1/Monero-Fast-Wallet-1.0.116-windows-arm64-setup.exe",
       sha256: "82b493752ff648264557eb00ad24c49fafd66a7eeb3914a5c887415863cf21f7",
       size: 275232218, alpha: 1,
     },
@@ -352,7 +352,7 @@ test("funding is limited to direct partners and the public Registry, with vanity
 test("open-source SVG links to the project repository", () => {
   assert.match(app, /Open_Source_Initiative\.svg/);
   assert.match(app, /className="osi-logo" href={repositoryUrl}/);
-  assert.match(content, /github\.com\/tex8com\/monero-fast-wallet/);
+  assert.match(content, /github\.com\/tex8com\/monero-fast-node-wallet/);
   assert.match(html, /codeRepository/);
 });
 

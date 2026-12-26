@@ -1,4 +1,4 @@
-export const repositoryUrl = "https://github.com/tex8com/monero-fast-wallet";
+export const repositoryUrl = "https://github.com/tex8com/monero-fast-node-wallet";
 export const releaseTag = "v1.0.116-macos-alpha.2";
 export const releaseUrl = `${repositoryUrl}/releases/tag/${releaseTag}`;
 export const walletReleases = {

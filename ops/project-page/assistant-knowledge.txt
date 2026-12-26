@@ -14,7 +14,7 @@ Die Apps unterstützen normale Software-Wallets, Ledger-Wallets, View-only-Walle
 Senden besteht aus nativer Vorbereitung und sichtbarer Prüfung, danach aus einer getrennten ausdrücklichen Bestätigung und dem Broadcast. Empfangen zeigt eine vom Core bestätigte Adresse, QR-Code, Kopieren, Teilen und Subadressen.
 Eine globale App-Sperre schützt alle gespeicherten Wallets. Bereits registrierte Wallets erhalten kein zusätzliches sichtbares Nutzerpasswort. Systemauthentifizierung oder ein App-Passwort öffnen die App-Sitzung; Fehlversuche löschen niemals Walletdaten.
 Secrets bleiben an der nativen Grenze. React, Tauri IPC, Logs, Diagnoseberichte und der Assistent dürfen keine Seeds, privaten Spend Keys, privaten View Keys, Wallet-Passwörter, Ledger-PINs oder rohe Ledger-APDUs erhalten.
-Der öffentliche Quellcode, Lizenzen, Testpläne, bekannte Einschränkungen und Messergebnisse liegen unter https://github.com/tex8com/monero-fast-wallet.
+Der öffentliche Quellcode, Lizenzen, Testpläne, bekannte Einschränkungen und Messergebnisse liegen unter https://github.com/tex8com/monero-fast-node-wallet.
 
 ## Aktueller Plattformstatus
 
@@ -167,7 +167,7 @@ Directory, Relay, Worker, interner Scanner Core, Data Node und Notification Gate
 
 ## Support, Verfügbarkeit, Kosten und Moderation
 
-Der öffentliche Quell- und Dokumentationsstand liegt im GitHub-Repository `tex8com/monero-fast-wallet`. Öffentliche Projekt- und Release-Updates werden auf der Landingpage und über X `@roland_kk` angekündigt. Der offizielle Supportkontakt ist `info@tex8.com`. Seeds, Schlüssel, PINs, Passwörter, vollständige Adressen und Transaktionsdetails dürfen auch an diesen Kontakt niemals gesendet werden.
+Der öffentliche Quell- und Dokumentationsstand liegt im GitHub-Repository `tex8com/monero-fast-node-wallet`. Öffentliche Projekt- und Release-Updates werden auf der Landingpage und über X `@roland_kk` angekündigt. Der offizielle Supportkontakt ist `info@tex8.com`. Seeds, Schlüssel, PINs, Passwörter, vollständige Adressen und Transaktionsdetails dürfen auch an diesen Kontakt niemals gesendet werden.
 Die Landingpage kann Erreichbarkeit einzelner Dienste anzeigen, ist aber keine zugesicherte Betriebs-SLA. Bei Ausfällen müssen Haupt- und Mirror-Ursprung sowie die betroffene Komponente getrennt betrachtet werden; ein grüner Website- oder Community-Status beweist nicht die Gesundheit von Node, Registry, Relay, Worker, Gateway oder Provider.
 Eine zentrale öffentliche SLA- oder Störungsseite ist nicht vorgesehen, weil die Komponenten dezentral und unabhängig betrieben werden können. Statusanzeigen bleiben technische Momentaufnahmen und keine Verfügbarkeitsgarantie.
 Die überprüften V1-Zieluntergrenzen sind Android 7.0/API 24, iOS 17, macOS 12 und Windows 11. Das iOS-Projekt trägt teilweise noch 15.1 ein, die vollständige paketierte Community-Laufzeit verlangt aber iOS 17; diese Konfiguration muss vor Release vereinheitlicht werden. Für Linux ist Ubuntu 24.04 LTS die V1-Abnahmebasis, nicht automatisch eine Garantie für jede Distribution. Jede Untergrenze wird erst mit dem exakten signierten Paket endgültig zugesichert.

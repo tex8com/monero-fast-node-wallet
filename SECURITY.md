@@ -14,7 +14,7 @@ The public release status and high-level release gates are in
 
 Use GitHub's private vulnerability-reporting form:
 
-<https://github.com/tex8com/monero-fast-wallet/security/advisories/new>
+<https://github.com/tex8com/monero-fast-node-wallet/security/advisories/new>
 
 If private reporting is unavailable, contact a repository maintainer through an
 already established private channel and ask for a private security channel. Do
