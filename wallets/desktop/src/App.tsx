@@ -198,6 +198,11 @@ function errorMessage(reason: unknown, fallback: string) {
   }
   return fallback;
 }
+function ledgerCheckError(reason: unknown, t: ReturnType<typeof useI18n>['t']) {
+  const detail = errorMessage(reason, t('settings.recheckLedgerFailed'));
+  return /hidapi.*device is disconnected|Ledger did not reconnect/i.test(detail)
+    ? t('home.ledgerRequiredError') : detail;
+}
 function isBackgroundWalletWork(reason: unknown) {
   return errorMessage(reason, '').includes('connecting in the background');
 }
@@ -2378,6 +2383,16 @@ function Home({ linked, walletId, wallet, savedWallets, networkSync, onSetup, on
     setLedgerVerificationError(null);
     setLedgerVerificationPhase('connecting-ledger');
     try {
+      // A previously verified companion already has a scanner. Recheck
+      // its spend status directly without recreating or restarting it.
+      if (activeLedgerHasReadOnly && wallet.ledgerKeyImagesVerifiedAt) {
+        setLedgerVerificationPhase('scanning-spend-outputs');
+        await invoke<string>('reconcile_ledger_balance', {
+          input: { sourceRegistrationId: wallet.id },
+        });
+        await Promise.all([onWalletsChanged(), loadRegisteredSnapshots(), loadWalletState()]);
+        return;
+      }
       // A manual retry can happen long after startup, after the Ledger was
       // unlocked or disconnected from another device. Always perform a fresh
       // BLE discovery/handshake before opening the native Ledger wallet. The
@@ -2437,7 +2452,7 @@ function Home({ linked, walletId, wallet, savedWallets, networkSync, onSetup, on
       if (!verified) throw lastReason ?? new Error('Ledger balance verification timed out.');
       await Promise.all([onWalletsChanged(), loadRegisteredSnapshots(), loadWalletState()]);
     } catch (reason) {
-      const detail = errorMessage(reason, t('home.ledgerRequiredError'));
+      const detail = ledgerCheckError(reason, t);
       console.warn('MONERO_DESKTOP_LEDGER_RECONCILIATION_FAILED', detail);
       setLedgerVerificationError(detail);
     } finally {
@@ -2511,6 +2526,12 @@ function Home({ linked, walletId, wallet, savedWallets, networkSync, onSetup, on
       <div className="primary-wallet-balance">
         <div><p className="eyebrow">{balanceLabel}</p><h2>{hasDisplayBalance ? `${balanceXmr} XMR` : '— XMR'}</h2><strong>{hasDisplayBalance ? balanceUsd : '—'}</strong></div>
         <DesktopBalanceAvailability snapshot={displayBalanceSnapshot} provisional={hasProvisionalLedgerBalance} hideBreakdown={hasWorkingBalance || showsLastVerifiedBalance} live={Boolean(publication?.ready) && !sessionRecovering} />
+        {hasProvisionalLedgerBalance && !activeLedgerNeedsVerification && <div role="status">
+          <button type="button" className="secondary" disabled={Boolean(ledgerVerificationPhase) || !selectedSnapshot?.synchronized || sessionRecovering} onClick={() => void verifyLedgerBalance()}>
+            {selectedLedgerPhase ? t('settings.recheckingLedger') : t('settings.recheckLedger')}
+          </button>
+          {selectedLedgerError && <p className="setup-message">{selectedLedgerError}</p>}
+        </div>}
         <div className="primary-wallet-meta"><strong>{wallet ? walletDisplayName(wallet) : t('common.wallet')}</strong><small>{wallet ? `${networkLabel(wallet.network)} · ${wallet.kind === 'hardware' ? t('common.ledger') : t('wallets.software')}` : ''}</small></div>
       </div>
     </section>}
@@ -2567,7 +2588,7 @@ function DesktopBalanceAvailability({ snapshot, provisional, hideBreakdown = fal
     : availability.state === 'unknown' ? t('home.unlockUnknown') : !provisional ? t('home.balanceFullyUnlocked') : null;
   return <div className="balance-availability" data-testid="balance-availability" aria-live="polite">
     <dl><div><dt>{t(provisional ? 'home.availableBalanceProvisional' : 'home.availableBalance')}</dt><dd className={!provisional && availability.availableAtomic !== undefined ? 'available' : ''}>{amount(availability.availableAtomic)}</dd></div>
-      <div><dt>{t(provisional ? 'home.lockedAmountProvisional' : 'home.lockedAmount')}</dt><dd>{amount(availability.lockedAtomic)}</dd></div></dl>
+      <div><dt>{t('home.lockedAmount')}</dt><dd>{amount(availability.lockedAtomic)}</dd></div></dl>
     {detail && <p className={provisional || availability.state !== 'unlocked' ? 'locked' : 'unlocked'}>{detail}</p>}
     {provisional && <p className="locked">{t('home.ledgerBalanceProvisional')}</p>}
   </div>;
@@ -5098,7 +5119,7 @@ function LeanSettings({ status, walletId, wallet, onRevealSeed, onWalletsChanged
       await onWalletsChanged();
       setMessage(t('settings.recheckLedgerComplete'));
     } catch (reason) {
-      setMessage(errorMessage(reason, t('settings.recheckLedgerFailed')));
+      setMessage(ledgerCheckError(reason, t));
     } finally {
       setLedgerRechecking(false);
     }

@@ -927,6 +927,7 @@ impl NativeWallet {
         self.result(unsafe {
             tex8_desktop_wallet_reconnect_hardware(self.core.as_ptr(), wallet_id.as_ptr())
         })
+        .and_then(crate::ledger_connection::require_connected)
     }
     pub fn prime_hardware_from_view_only(
         &self,

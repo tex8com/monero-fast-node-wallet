@@ -1728,6 +1728,7 @@ class WalletEngine::Impl {
     }
 
     session->wallet = wallet;
+    session->hardwareStatus.connected = true;
     updateHardwareStatusFromWallet(*session);
 
     std::lock_guard<std::mutex> lock(mutex_);
@@ -1878,6 +1879,7 @@ class WalletEngine::Impl {
     }
 
     const auto primeCapability = [&]() {
+      hardwareSession->hardwareStatus.connected = false;
       const auto stageStarted = std::chrono::steady_clock::now();
       if (!hardware->primeHardwareWalletViewKeyFromViewOnly(*viewOnly)) {
         throwIfWalletFailed(hardware,
@@ -1886,6 +1888,7 @@ class WalletEngine::Impl {
       }
       throwIfWalletFailed(hardware,
           "primeHardwareWalletFromViewOnly.viewCapability");
+      hardwareSession->hardwareStatus.connected = true;
       logEngineDiagnostic("primeHardwareWalletFromViewOnly.capability.ready",
           {{"elapsedMs", std::to_string(elapsedMilliseconds(stageStarted))}});
     };
@@ -4543,6 +4546,7 @@ class WalletEngine::Impl {
       }
 
       session.ledgerVerifiedCompanion.clear();
+      session.hardwareStatus.connected = false;
       const bool connected = session.wallet->reconnectDevice();
       updateHardwareStatusFromWallet(session);
       session.hardwareStatus.connected = connected;
@@ -4804,7 +4808,9 @@ class WalletEngine::Impl {
 
     const auto deviceType = session.wallet->getDeviceType();
     status.deviceType = deviceTypeName(deviceType);
-    status.connected = deviceType != Monero::Wallet::Device_Software;
+    // Device type describes the wallet, not the current USB/BLE session.
+    // Preserve only the last observed handshake result.
+    if (deviceType == Monero::Wallet::Device_Software) status.connected = false;
     if (status.deviceName.empty()) {
       status.deviceName = status.deviceType;
     }

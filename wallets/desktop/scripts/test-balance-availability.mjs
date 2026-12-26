@@ -78,12 +78,16 @@ test('malformed or absent financial data is unknown rather than a fabricated zer
 
 test('a provisional Ledger balance retains native amounts and maturity without claiming verified spending authority', () => {
   const markup = render(snapshot(), { provisional: true });
-  assert.match(markup, /Available · provisional/);
-  assert.match(markup, /Locked · provisional/);
+  assert.match(markup, /Unlocked/);
+  assert.match(markup, /Locked/);
   assert.match(markup, /0\.46891104 XMR/);
   assert.match(markup, /0\.722395829968 XMR/);
   assert.match(markup, /9 blocks until the detected locked funds mature/);
-  assert.match(markup, /Provisional balance/);
+  assert.match(markup, /Ledger still needs to verify/);
+  assert.doesNotMatch(markup, /provisional|Available to send/i);
+  const german = render(snapshot(), { provisional: true, language: 'de' });
+  assert.match(german, /Freigegeben/);
+  assert.match(german, /Der Ledger muss noch prüfen/);
   assert.doesNotMatch(markup, /class="available"|Fully available|full balance is available/);
 });
 

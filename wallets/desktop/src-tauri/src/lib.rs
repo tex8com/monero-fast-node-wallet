@@ -15,6 +15,7 @@ mod enthusiast_v1;
 mod fast_wallet;
 mod fast_wallet_enrollment;
 mod fast_wallet_hosting;
+mod ledger_connection;
 mod ledger_operation;
 mod linux_notification_agent;
 #[cfg(target_os = "linux")]
@@ -3345,42 +3346,27 @@ fn ensure_ledger_hardware_session(
             .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
             .and_then(|value| value.get("connected").and_then(serde_json::Value::as_bool))
             == Some(true);
-        if connected {
-            prime_ledger_hardware_from_open_companion(
-                app,
-                state,
-                sessions,
-                source,
-                &wallet_id,
-                diagnostic_flow,
-                false,
-            )?;
-            return Ok(wallet_id);
-        }
-        let reconnect = if status
-            .as_ref()
-            .err()
-            .is_some_and(|error| native_wallet::is_session_stale(error))
-        {
-            Err(native_wallet::SESSION_STALE_CODE.to_owned())
-        } else {
-            lock_native_wallet(app, state, "ledger-hardware-session-reconnect-existing")?
-                .reconnect_hardware(&wallet_id)
-                .map(|_| ())
-        };
-        match reconnect {
-            Ok(()) => {
+        let prepared = ledger_connection::prepare_existing(
+            connected,
+            usb_present,
+            || {
                 prime_ledger_hardware_from_open_companion(
-                    app,
-                    state,
-                    sessions,
-                    source,
-                    &wallet_id,
-                    diagnostic_flow,
-                    false,
-                )?;
-                return Ok(wallet_id);
-            }
+                    app, state, sessions, source, &wallet_id, diagnostic_flow, false,
+                ).map(|_| ())
+            },
+            || {
+                if status.as_ref().err().is_some_and(|error| native_wallet::is_session_stale(error)) {
+                    return Err(native_wallet::SESSION_STALE_CODE.to_owned());
+                }
+                diagnostics::record(app, "ledger.hardware-session-reconnecting",
+                    &[("transport", transport.to_owned())]);
+                lock_native_wallet(app, state, "ledger-hardware-session-reconnect-existing")?
+                    .reconnect_hardware(&wallet_id)
+                    .map(|_| ())
+            },
+        );
+        match prepared {
+            Ok(()) => return Ok(wallet_id),
             Err(error) if native_wallet::is_session_stale(&error) => {
                 let mut open_sessions = sessions
                     .0
@@ -3390,11 +3376,7 @@ fn ensure_ledger_hardware_session(
                     open_sessions.remove(&signing_session_key);
                 }
             }
-            Err(error) => {
-                return Err(format!(
-                    "Connect and unlock the Ledger, then open the Monero app on it. {error}"
-                ));
-            }
+            Err(error) => return Err(error),
         }
     }
 
